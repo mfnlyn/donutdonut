@@ -14,11 +14,13 @@
 <main class="app">
   <div class="top" role="group" aria-label="편집">
     <button class="orb grape" id="undo" type="button"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5 5 9.5 9.5 14M5.5 9.5H14a5 5 0 0 1 0 10h-3.5"/></svg></i>되돌리기</button>
+    <button class="orb mint" id="turn" type="button" aria-pressed="false"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 15.5C4.8 14.7 3 13.4 3 11.8 3 9.2 7 7.5 12 7.5s9 1.7 9 4.3c0 2.3-3.200 4-7.800 4.2M16.2 12.8 13 16l3.200 3.200"/></svg></i>돌려보기</button>
     <button class="orb sky" id="clear" type="button"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7.5h14M9.5 7V4.5h5V7M7 7.5l1 12h8l1-12M10.5 11v5M13.5 11v5"/></svg></i>전부 지우기</button>
   </div>
 
   <div class="stage" id="stage">
     <canvas id="view" role="img" aria-label="초코펜으로 그림을 그리는 글레이즈드 도넛"></canvas>
+    <button class="pill" id="home" type="button" hidden>정면으로</button>
   </div>
 
   <div class="dock">

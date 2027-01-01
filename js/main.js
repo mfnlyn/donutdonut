@@ -4,9 +4,7 @@
   const view = $('#view'), stage = $('#stage'), undo = $('#undo'), clear = $('#clear');
   const { RES } = Donut;
 
-  // 해상도를 고정해 낮은 해상도 느낌을 내고, 화면 크기와 무관하게 만든다
-  view.width = view.height = 1080;
-  const board = Draw.createBoard(view, refresh);
+  const board = Draw.createBoard(view, { onChange: refresh, onCamera: follow });
 
   function refresh() {
     undo.disabled = !board.canUndo;
@@ -17,29 +15,32 @@
   // 모든 그림은 같은 픽셀 크기(world.px)를 쓴다. cx, cy는 도넛 중심의 저해상도 좌표.
   // 포장 화면에서는 아래(가로 화면은 옆)에 패널이 들어오므로 배경을 MARGIN만큼 넉넉히 그려 밀어 올린다.
   const MARGIN = 230;
+  let screen = 'kitchen';
   const world = { px: 0, w: 0, h: 0, cx: 0, cy: 0 };
+  const spot = { x: 0, y: 0 };      // 도넛 중심의 화면 좌표
   let worldKey = '';
   function fit() {
     const W = stage.clientWidth, H = stage.clientHeight;
     const size = Math.floor(Math.min(W * .855, H * .78, 600));
     if (size <= 0) return;
     const room = H - size;
-    view.style.width = view.style.height = size + 'px';
-    view.style.left = (W - size) / 2 + 'px';
-    view.style.top = room * .74 + 'px';
-
-    const r = view.getBoundingClientRect(), px = size / RES;
-    const key = [innerWidth, innerHeight, px, r.left, r.top].join();
+    const box = stage.getBoundingClientRect(), px = size / RES;
+    spot.x = box.left + W / 2; spot.y = box.top + room * .74 + size / 2;
+    const key = [innerWidth, innerHeight, px, spot.x, spot.y].join();
     if (key === worldKey) return;
     worldKey = key;
-    Object.assign(world, { px, w: Math.ceil(innerWidth / px), h: Math.ceil(innerHeight / px), cx: Math.ceil((r.left + size / 2) / px), cy: Math.ceil((r.top + size / 2) / px) });
+    Object.assign(world, { px, w: Math.ceil(innerWidth / px), h: Math.ceil(innerHeight / px), cx: Math.ceil(spot.x / px), cy: Math.ceil(spot.y / px) });
     // 픽셀 격자가 도넛과 어긋나지 않도록 배경 쪽을 맞춘다
     const back = $('#world');
-    back.style.left = r.left + size / 2 - world.cx * px + 'px';
-    back.style.top = r.top + size / 2 - world.cy * px + 'px';
+    back.style.left = view.style.left = spot.x - world.cx * px + 'px';
+    back.style.top = view.style.top = spot.y - world.cy * px + 'px';
+    // 확대해도 잘리지 않도록 도넛 캔버스는 화면 전체를 덮는다
+    view.style.width = (world.w + 2) * px + 'px';
+    view.style.height = (world.h + 2) * px + 'px';
     const wide = innerWidth > innerHeight, extra = Math.ceil(MARGIN / px);
     paintLayer($('#scene'), Kitchen.scene(world.w + 2 + (wide ? extra : 0), world.h + 2 + (wide ? 0 : extra), world.cx, world.cy));
     hang(back);
+    board.resize(world.w + 2, world.h + 2, world.cx, world.cy, px);
     arrange();
   }
   /** 창문과 선반을 벽의 빈 자리에 통째로 들어가는 크기로 건다 */
@@ -47,7 +48,7 @@
   function hang(back) {
     const k = world.px / Donut.PX, { DECOR, WALL } = Kitchen, ratio = DECOR.width / DECOR.height;
     const floor = parseFloat(back.style.top) + world.cy * world.px + (WALL - 82) * k;
-    const bar = $('.top').getBoundingClientRect(), a = undo.getBoundingClientRect(), b = clear.getBoundingClientRect();
+    const bar = $('.top').getBoundingClientRect(), a = undo.getBoundingClientRect(), b = $('#turn').getBoundingClientRect();
     // 버튼 아래에 자리가 넉넉하면 거기에, 아니면 두 버튼 사이에 건다
     const stacked = a.left === b.left || Math.abs(a.top - b.top) > 20, below = !stacked && floor - bar.bottom > 92;
     const left = below ? 12 : stacked ? a.right + 12 : a.right + 18, right = below || stacked ? innerWidth - 12 : b.left - 18;
@@ -75,6 +76,22 @@
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     Donut.present(ctx, src, canvas.width, canvas.height);
   }
+  let eye = { zoom: 1, x: 0, y: 0 };
+  /** 도넛을 확대하거나 밀면 배경도 같은 카메라로 따라간다 */
+  function follow(next) {
+    eye = next;
+    $('#home').hidden = !next.away;
+    if (screen !== 'kitchen') return;
+    const back = $('#world');
+    back.style.transition = 'none';
+    place(back, spot.x * (1 - eye.zoom) + eye.x, spot.y * (1 - eye.zoom) + eye.y, eye.zoom);
+  }
+  function place(back, x, y, zoom) {
+    back.style.transformOrigin = `${-parseFloat(back.style.left)}px ${-parseFloat(back.style.top)}px`;
+    back.style.transform = `translate(${x}px, ${y}px) scale(${zoom})`;
+    // 가까이 다가가면 배경은 초점이 흐려진다
+    back.classList.toggle('near', zoom > 1.3);
+  }
   let propLow;
   /** 배경과 도넛 사이의 소품 층을 다시 그린다 */
   function paintProp(draw) {
@@ -87,15 +104,15 @@
   }
 
   /* ---------- 화면 전환 ---------- */
-  let screen = 'kitchen', boxScale = .8;
+  let boxScale = .8;
   const gift = { sprite: null, opened: false };
   const packed = () => ({ box: true, scale: boxScale, x: 0, sprite: gift.sprite, donut: { y: Box.SEAT * boxScale, scale: boxScale * Box.INNER }, lid: gift.opened ? 1 : 0 });
 
   /** 현재 화면에 맞춰 배경 위치와 소품을 다시 놓는다 */
   function arrange() {
     const panel = document.querySelector('.panel:not([hidden])');
-    const back = $('#world'), r = view.getBoundingClientRect(), u = world.px / Donut.PX;
-    const midX = r.left + r.width / 2, midY = r.top + r.height / 2;
+    const back = $('#world'), u = world.px / Donut.PX;
+    const midX = spot.x, midY = spot.y;
     let x = 0, y = 0, zoom = 1;
     // 뚜껑이 열려 있으면 젖혀진 뚜껑 끝까지 화면에 들어와야 한다
     const top = gift.opened ? Box.TALLEST : Box.TOP, clear = (z) => (midY - 8 / z) / (-top * u);
@@ -117,8 +134,8 @@
       boxScale = Math.min(.84, innerWidth / (1110 * u), freeH / ((Box.BOTTOM - top + 50) * u), clear(1));
       y = Math.max(-MARGIN, Math.min(0, 12 + freeH / 2 - (top + Box.BOTTOM) / 2 * boxScale * u - midY));
     }
-    back.style.transformOrigin = `${-parseFloat(back.style.left)}px ${-parseFloat(back.style.top)}px`;
-    back.style.transform = `translate(${x}px, ${y}px) scale(${zoom})`;
+    if (panel) place(back, x, y, zoom);
+    else place(back, midX * (1 - eye.zoom) + eye.x, midY * (1 - eye.zoom) + eye.y, eye.zoom);
     // 화면이 밀려 창문이 잘릴 자리라면 차라리 걷어 둔다
     const left = decor.left * zoom + x, whole = decor.top * zoom + y >= 4 && left >= 4 && left + decor.w * zoom <= innerWidth - 4;
     // 열린 뚜껑 뒤로 창문이 조각조각 보이지 않게 한다
@@ -131,6 +148,7 @@
   function show(name) {
     playing = null;
     screen = name;
+    $('#world').style.transition = '';
     $('#open').hidden = true;
     $('#prop').classList.remove('nudge');
     document.body.dataset.screen = name;
@@ -162,9 +180,16 @@
   const ease = (v) => v * v * (3 - 2 * v);
 
   /** 도넛이 떠오르고, 상자가 들어오고, 뚜껑이 덮인다 */
+  let leaving = false;
   async function packUp() {
-    if (playing || screen !== 'kitchen') return;
-    Object.assign(gift, { sprite: board.sprite(), opened: true });
+    if (playing || leaving || screen !== 'kitchen') return;
+    // 돌려 놓은 도넛은 정면으로 돌아와 앉은 다음 담긴다
+    leaving = true;
+    await board.home();
+    leaving = false;
+    if (screen !== 'kitchen') return;
+    setTurning(false);
+    Object.assign(gift, { sprite: board.sprite(true), opened: true });
     show('pack');
     checkLink();
     $('#pack').classList.add('waiting');
@@ -318,6 +343,12 @@
   document.querySelectorAll('.pen').forEach((b) => b.append(Ui.bag(Draw.COLORS[b.dataset.color])));
   pickOne('.pen', (d) => { board.pen.color = d.color; });
   pickOne('.size', (d) => { board.pen.size = d.size; });
+  function setTurning(on) {
+    board.turning = on;
+    $('#turn').setAttribute('aria-pressed', String(on));
+  }
+  $('#turn').addEventListener('click', () => setTurning(!board.turning));
+  $('#home').addEventListener('click', () => board.home());
   undo.addEventListener('click', () => board.undo());
   clear.addEventListener('click', () => board.clear());
   document.addEventListener('keydown', (e) => {
@@ -362,6 +393,7 @@
   fit();
   refresh();
   receive();
+  if (screen === 'kitchen') toast(matchMedia('(pointer: coarse)').matches ? '두 손가락으로 확대하고 도넛 바깥을 밀면 돌아가요' : '휠로 확대하고 도넛 바깥을 끌면 돌아가요', 4200);
   // 글꼴이 늦게 도착하면 버튼 크기가 바뀌므로 다시 입힌다
   if (document.fonts) document.fonts.ready.then(() => { fit(); arrange(); });
 })();

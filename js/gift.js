@@ -1,12 +1,14 @@
 // 선물 링크: 그림과 글을 비트 단위로 눌러 담아 URL 해시에 넣고 다시 꺼낸다.
 //
 // 형식: [CRC16][버전 4비트][예비 2][획 수][획...][이름][한마디]
-//   획   = 색 2, 굵기 2, Rice 매개변수 3, 점 개수, 첫 점(9+9비트), 이후 점은 직전 점과의 차이
+//   획   = 색 2, 굵기 2, Rice 매개변수 3, 점 개수, 첫 점(표면 좌표 u 10 + v 9비트), 이후 점은 직전 점과의 차이
+//          버전 1은 정면 그림 위의 평면 좌표(9+9비트)였고, 열 때 표면 좌표로 바꾼다
 //   글자 = 한글 음절 0+14비트, ASCII 10+7비트, 그 밖 11+21비트
 (function () {
   'use strict';
-  const { RES, clamp } = Donut;
-  const VERSION = 1, GRID = 2;                     // 좌표는 반 픽셀 단위
+  const { RES, PX, point, apart, unwrap } = Donut;
+  const VERSION = 2, AROUND = 1024, ACROSS = 512;  // 도넛 표면을 나누는 칸 수
+  const FLAT = 1, GRID = 2;                        // 버전 1: 반 픽셀 단위 평면 좌표
   const COLORS = ['dark', 'white', 'berry'], SIZES = ['s', 'm', 'l'];
   const LIMITS = { from: 12, note: 50 };
   const COMFORT = 2000, MAX = 8000;                // 이 길이를 넘으면 잘릴 수 있음 / 보내지 않음
@@ -19,52 +21,31 @@
   const tidy = (text, limit) => letters(text.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').replace(/[\u202a-\u202e\u2066-\u2069]/g, '').trim()).slice(0, limit).join('');
 
   /* ---------- 선 단순화 ---------- */
-  /** 도넛에 닿는 구간만 남긴다 */
-  function visibleRuns(points, radius) {
-    const { mask } = Donut.donut(), reach = radius + 1.5;
-    const near = (x, y) => {
-      for (let k = 0; k < 9; k++) {
-        const r = k ? reach : 0, px = Math.floor(x + Math.cos(k * Math.PI / 4) * r), py = Math.floor(y + Math.sin(k * Math.PI / 4) * r);
-        if (px >= 0 && py >= 0 && px < RES && py < RES && mask[py * RES + px]) return true;
-      }
-      return false;
-    };
-    const runs = [];
-    let run = null, last = null;
-    const visit = (p) => {
-      if (near(p.x, p.y)) {
-        if (!run) runs.push(run = last ? [last] : []);
-        run.push(p);
-      } else if (run) { run.push(p); run = null; }
-      last = p;
-    };
-    points.forEach((p, i) => {
-      const a = points[i - 1] || p, n = Math.ceil(Math.hypot(p.x - a.x, p.y - a.y) / 4) || 1;
-      for (let k = 1; k <= n; k++) visit({ x: a.x + (p.x - a.x) * k / n, y: a.y + (p.y - a.y) * k / n });
-    });
-    return runs;
-  }
-  /** Ramer–Douglas–Peucker: 곡선에서 tolerance보다 덜 벗어나는 점을 뺀다 */
+  /** Ramer–Douglas–Peucker: 표면 위 곡선에서 tolerance보다 덜 벗어나는 점을 뺀다 */
   function simplify(points, tolerance) {
     if (points.length < 3) return points;
-    const keep = new Uint8Array(points.length), stack = [[0, points.length - 1]];
+    const at = points.map(point), keep = new Uint8Array(points.length), stack = [[0, points.length - 1]];
     keep[0] = keep[points.length - 1] = 1;
     while (stack.length) {
-      const [a, b] = stack.pop(), p = points[a], q = points[b], ex = q.x - p.x, ey = q.y - p.y, len = ex * ex + ey * ey;
-      let far = tolerance, at = 0;
+      const [a, b] = stack.pop(), p = at[a], e = at[b].map((v, k) => v - p[k]), len = e[0] * e[0] + e[1] * e[1] + e[2] * e[2];
+      let far = tolerance, split = 0;
       for (let i = a + 1; i < b; i++) {
-        const t = len ? clamp(((points[i].x - p.x) * ex + (points[i].y - p.y) * ey) / len, 0, 1) : 0;
-        const d = Math.hypot(points[i].x - p.x - ex * t, points[i].y - p.y - ey * t);
-        if (d > far) { far = d; at = i; }
+        const o = at[i].map((v, k) => v - p[k]), t = len ? Donut.clamp((o[0] * e[0] + o[1] * e[1] + o[2] * e[2]) / len, 0, 1) : 0;
+        const d = Math.hypot(o[0] - e[0] * t, o[1] - e[1] * t, o[2] - e[2] * t);
+        if (d > far) { far = d; split = i; }
       }
-      if (at) { keep[at] = 1; stack.push([a, at], [at, b]); }
+      // 3D로는 곧아 보여도 표면을 따라 크게 휘는 긴 구간은 나눠 둔다
+      if (!split && b - a > 1 && apart(points[a], points[b]) > 130) split = (a + b) >> 1;
+      if (split) { keep[split] = 1; stack.push([a, split], [split, b]); }
     }
     return points.filter((_, i) => keep[i]);
   }
+  /** 정수 칸으로 바꾼다. 한 바퀴를 넘어가도 차이가 작도록 이어서 센다. */
   function quantize(points) {
     const out = [];
-    for (const p of points) {
-      const q = [clamp(Math.round(p.x * GRID), 0, RES * GRID - 1), clamp(Math.round(p.y * GRID), 0, RES * GRID - 1)], l = out[out.length - 1];
+    for (const { u, v } of points) {
+      const l = out[out.length - 1], q = [Math.round((l ? unwrap(u, l[0] / AROUND) : u - Math.floor(u)) * AROUND), Math.round((l ? unwrap(v, l[1] / ACROSS) : v - Math.floor(v)) * ACROSS)];
+      if (!l) { q[0] %= AROUND; q[1] %= ACROSS; }
       if (!l || l[0] !== q[0] || l[1] !== q[1]) out.push(q);
     }
     return out;
@@ -129,8 +110,8 @@
   /* ---------- 담기와 꺼내기 ---------- */
   function pack(gift, tolerance) {
     const w = writer(), lines = [];
-    for (const s of gift.strokes) for (const run of visibleRuns(s.points, Draw.radius(s.size))) {
-      const points = quantize(simplify(run, tolerance));
+    for (const s of gift.strokes) {
+      const points = quantize(simplify(s.points, tolerance * PX));
       if (points.length) lines.push({ color: s.color, size: s.size, points });
     }
     w.put(VERSION, 4);
@@ -145,7 +126,7 @@
       for (let i = 1; i < 8; i++) if (cost(i) < cost(k)) k = i;
       w.put(COLORS.indexOf(color), 2); w.put(SIZES.indexOf(size), 2); w.put(k, 3);
       w.count(points.length);
-      w.put(points[0][0], 9); w.put(points[0][1], 9);
+      w.put(points[0][0], 10); w.put(points[0][1], 9);
       steps.forEach((v) => w.rice(v, k));
     }
     putText(w, tidy(gift.from, LIMITS.from));
@@ -177,20 +158,22 @@
     const all = fromText(text), body = all.subarray(2);
     if (toText(all) !== text || all.length < 4 || crc16(body) !== (all[0] << 8 | all[1])) throw new Error('내용이 바뀜');
     const r = reader(body);
-    if (r.get(4) !== VERSION) throw new Error('모르는 버전');
+    const version = r.get(4), flat = version === FLAT;
+    if (version !== VERSION && !flat) throw new Error('모르는 버전');
     const pick = (list) => { const v = list[r.get(2)]; if (!v) throw new Error('모르는 값'); return v; };
     r.get(2);      // 예비: 예전 링크에는 리본 색이 들어 있다
     const strokes = [];
     for (let n = r.count(20000) - 1; n > 0; n--) {
       const color = pick(COLORS), size = pick(SIZES), k = r.get(3), points = [];
-      let left = r.count(20000), x = r.get(9), y = r.get(9);
+      let left = r.count(20000), x = r.get(flat ? 9 : 10), y = r.get(9);
       for (;;) {
-        if (x < 0 || y < 0 || x >= RES * GRID || y >= RES * GRID) throw new Error('벗어난 좌표');
-        points.push({ x: x / GRID, y: y / GRID });
+        if (flat && (x < 0 || y < 0 || x >= RES * GRID || y >= RES * GRID)) throw new Error('벗어난 좌표');
+        points.push(flat ? { x: x / GRID, y: y / GRID } : { u: x / AROUND, v: y / ACROSS });
         if (!--left) break;
         x += zag(r.rice(k)); y += zag(r.rice(k));
       }
-      strokes.push({ color, size, points });
+      const stroke = { color, size, points };
+      strokes.push(...(flat ? Draw.fromFlat(stroke) : [stroke]));
     }
     const from = getText(r, LIMITS.from), note = getText(r, LIMITS.note);
     r.done();

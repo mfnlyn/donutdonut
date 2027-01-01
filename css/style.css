@@ -21,6 +21,7 @@ body {
 #world canvas { position: absolute; left: 0; top: 0; }
 /* 벽은 도넛보다 뒤에 있으므로 초점을 살짝 흐린다 */
 #world #decor { opacity: .88; filter: blur(.8px); transition: opacity .4s; }
+#world.near #scene { filter: blur(1.5px); }
 
 .app {
   position: relative;
@@ -29,9 +30,15 @@ body {
   grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
   padding: max(12px, env(safe-area-inset-top)) env(safe-area-inset-right) max(16px, env(safe-area-inset-bottom)) env(safe-area-inset-left);
 }
-.top { display: flex; justify-content: space-between; gap: 12px; padding: 0 16px; }
+.top { display: flex; justify-content: space-between; gap: 12px; padding: 0 16px; pointer-events: none; }
+.top .orb { pointer-events: auto; }
+.top #undo { margin-right: auto; }
+.top, .dock { position: relative; z-index: 1; }
 .stage { position: relative; min-width: 0; min-height: 0; }
-#view { position: absolute; display: block; touch-action: none; cursor: crosshair; }
+/* 화면 전체를 덮는다. 위치와 크기는 main.js가 배경과 똑같이 맞춘다 */
+#view { position: fixed; display: block; touch-action: none; cursor: crosshair; }
+#view.turning { cursor: grab; }
+#view.held { cursor: grabbing; }
 
 .dock { width: 100%; max-width: 440px; margin: 0 auto; padding: 0 16px; display: grid; gap: 14px; }
 .tools { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
@@ -41,6 +48,16 @@ body {
 button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; touch-action: manipulation; }
 .grape { --face: #a68acb; }
 .sky { --face: #78b3d6; }
+/* 기본 시점으로 돌아가는 작은 버튼 */
+.pill {
+  position: absolute; z-index: 1; left: 50%; bottom: 8px; transform: translateX(-50%);
+  min-height: 44px; padding: 3px 18px 0; border-radius: 99px;
+  background: #fffaf0; box-shadow: 0 0 0 3px #b9dfce, 0 4px 10px rgba(120, 84, 54, .26);
+  font-size: 17px; white-space: nowrap;
+}
+.mint { --face: #7cc4ab; }
+#turn[aria-pressed=true] i { background: #fff; border-color: #58ab8f; }
+#turn[aria-pressed=true] svg { stroke: #3f9377; }
 .lemon { --face: #eeb350; }
 .orb {
   display: inline-grid; justify-items: center; gap: 3px;
@@ -143,7 +160,7 @@ body:not([data-screen=kitchen]) .app { visibility: hidden; }
   width: max-content; max-width: calc(100vw - 32px);
   padding: 13px 20px; border-radius: 16px;
   background: #fff; box-shadow: 0 0 0 3px #b9dfce, 0 6px 14px rgba(120, 84, 54, .28);
-  text-align: center; line-height: 1.35; pointer-events: none;
+  text-align: center; line-height: 1.35; word-break: keep-all; pointer-events: none;
   opacity: 0; visibility: hidden; transform: translate(-50%, -14px) scale(.9);
   transition: transform .35s var(--spring), opacity .2s, visibility .2s;
 }
@@ -158,6 +175,7 @@ body:not([data-screen=kitchen]) .app { visibility: hidden; }
 @media (orientation: landscape) and (max-height: 560px) {
   .app { grid-template: minmax(0, 1fr) / auto minmax(0, 1fr) auto; align-items: center; padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
   .top { flex-direction: column; padding: 0; }
+  .top #undo { margin-right: 0; }
   .stage { height: 100%; }
   .dock { width: auto; padding: 0; }
   .tools { flex-direction: column; gap: 14px; }

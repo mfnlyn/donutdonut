@@ -99,77 +99,181 @@
     }
     return tex;
   }
-  function sample(tex, u, v) {
-    const x = ((u % 1) + 1) % 1 * TEX_W - .5, y = ((v % 1) + 1) % 1 * TEX_H - .5;
-    const x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0;
-    const at = (i, j, k) => tex[(((j + TEX_H) % TEX_H) * TEX_W + (i + TEX_W) % TEX_W) * 3 + k];
-    return [0, 1, 2].map((k) => mix(mix(at(x0, y0, k), at(x0 + 1, y0, k), fx), mix(at(x0, y0 + 1, k), at(x0 + 1, y0 + 1, k), fx), fy));
+  /* ---------- 표면 좌표 ----------
+   * 초코는 화면이 아니라 도넛 표면 (u, v)에 그린다. u: 고리를 도는 방향, v: 단면을 도는 방향, 한 바퀴가 1이다.
+   */
+  /** 표면 위 한 점의 3D 위치 */
+  function point({ u, v }) {
+    const a = u * TAU, p = v * TAU, rad = RING + TUBE_W * Math.cos(p);
+    return [Math.cos(a) * rad, Math.sin(a) * rad, TUBE_H * Math.sin(p)];
   }
+  const apart = (a, b) => { const p = point(a), q = point(b); return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); };
+  /** 한 바퀴 감긴 값 중 near에 가장 가까운 것 */
+  const unwrap = (v, near) => v - Math.round(v - near);
 
-  function vertex(i, j) {
-    const a = i / SEG * TAU, p = j / SIDES * TAU, ca = Math.cos(a), sa = Math.sin(a);
-    const rad = RING + TUBE_W * Math.cos(p), x = ca * rad, y = sa * rad, z = TUBE_H * Math.sin(p);
+  const ROW = SIDES + 1, VERTS = (SEG + 1) * ROW;
+  const MESH = new Float64Array(VERTS * 8);
+  for (let i = 0; i <= SEG; i++) for (let j = 0; j <= SIDES; j++) {
+    const a = i / SEG * TAU, p = j / SIDES * TAU;
     let nr = Math.cos(p) / TUBE_W, nz = Math.sin(p) / TUBE_H;
     const l = Math.hypot(nr, nz); nr /= l; nz /= l;
-    const nx = ca * nr, ny = sa * nr;
-    return {
-      x: (C + x) / PX, y: (C + y * COS - z * SIN) / PX, z: y * SIN + z * COS,
-      nx, ny: ny * COS - nz * SIN, nz: ny * SIN + nz * COS, u: i / SEG, v: j / SIDES,
-    };
+    MESH.set([...point({ u: i / SEG, v: j / SIDES }), Math.cos(a) * nr, Math.sin(a) * nr, nz, i / SEG, j / SIDES], (i * ROW + j) * 8);
   }
 
+  // 완성작을 보여 주는 기본 시점. 포장, 선물, 배경이 모두 이 각도에 맞춰져 있다.
+  const HOME = { yaw: 0, tilt: TILT, zoom: 1 };
   const SHADOW = [134, 98, 72];
-  let cache;
-  /** data: 도넛 RGBA, mask: 그릴 수 있는 픽셀, lit: 픽셀별 밝기(초코에도 적용) */
-  function donut() {
-    if (cache) return cache;
-    const N = RES * RES, tex = paintTexture();
-    const data = new Uint8ClampedArray(N * 4), mask = new Uint8Array(N), lit = new Float32Array(N), depth = new Float32Array(N).fill(-1e9);
-
-    // 바닥에 닿는 부드러운 그림자
-    for (let j = 0; j < RES; j++) for (let i = 0; i < RES; i++) {
+  let texture, shadow;
+  /** 바닥에 닿는 부드러운 그림자 */
+  function groundShadow() {
+    return shadow = shadow || pixels(RES, RES, (i, j) => {
       const gx = (i + .5) * PX - C - 10, gy = ((j + .5) * PX - C - TUBE_H * SIN) / COS - 12;
-      const off = Math.abs(Math.hypot(gx, gy) - RING);
-      data.set([...SHADOW, 255 * .5 * (1 - smooth(70, 176, off))], (j * RES + i) * 4);
-    }
+      return [...SHADOW, 255 * .5 * (1 - smooth(70, 176, Math.abs(Math.hypot(gx, gy) - RING)))];
+    });
+  }
+  const table = (n, fn) => Float32Array.from({ length: n }, (_, i) => fn(i));
+  const LIT = table(256, (i) => smooth(-.35, .8, i / 127.5 - 1));        // 빛을 받는 정도 → 밝기
+  const RIM = table(256, (i) => Math.pow(1 - i / 255, 2.4));             // 정면을 보는 정도 → 가장자리 빛
+
+  /**
+   * w×h 픽셀 버퍼에 도넛을 원하는 시점으로 그리는 카메라.
+   * aim(cam)이 픽셀마다 어느 표면이 보이는지 구해 두고, shade()가 그 위의 초코까지 칠한다.
+   * cam: { x, y(도넛 중심 픽셀), yaw(제자리 돌리기), tilt(기울기), zoom, lift(바닥에서 들린 높이) }
+   */
+  function createLens(w, h) {
+    const N = w * h, depth = new Float32Array(N), gu = new Float32Array(N), gv = new Float32Array(N);
+    const gx = new Float32Array(N), gy = new Float32Array(N), gz = new Float32Array(N);
+    const image = new ImageData(w, h), data = image.data, view = new Float64Array(VERTS * 8);
+    const low = makeCanvas(w, h), ctx = low.getContext('2d');
+    let cam = HOME, cy = 1, sy = 0, ct = COS, st = SIN;
 
     function triangle(a, b, c) {
-      const area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
-      if (!area) return;
-      const x0 = Math.floor(Math.min(a.x, b.x, c.x)), x1 = Math.ceil(Math.max(a.x, b.x, c.x));
-      const y0 = Math.floor(Math.min(a.y, b.y, c.y)), y1 = Math.ceil(Math.max(a.y, b.y, c.y));
-      for (let y = Math.max(0, y0); y <= Math.min(RES - 1, y1); y++) for (let x = Math.max(0, x0); x <= Math.min(RES - 1, x1); x++) {
-        const px = x + .5, py = y + .5;
-        const wb = ((px - a.x) * (c.y - a.y) - (py - a.y) * (c.x - a.x)) / area;
-        const wc = ((b.x - a.x) * (py - a.y) - (b.y - a.y) * (px - a.x)) / area;
+      a *= 8; b *= 8; c *= 8;
+      const ax = view[a], ay = view[a + 1], bx = view[b], by = view[b + 1], cx = view[c], cyy = view[c + 1];
+      const area = (bx - ax) * (cyy - ay) - (by - ay) * (cx - ax);
+      if (area <= 0) return;               // 뒷면은 늘 앞면에 가려진다
+      const x0 = Math.max(0, Math.floor(Math.min(ax, bx, cx))), x1 = Math.min(w - 1, Math.ceil(Math.max(ax, bx, cx)));
+      const y0 = Math.max(0, Math.floor(Math.min(ay, by, cyy))), y1 = Math.min(h - 1, Math.ceil(Math.max(ay, by, cyy)));
+      const bdx = (cyy - ay) / area, bdy = -(cx - ax) / area, cdx = -(by - ay) / area, cdy = (bx - ax) / area;
+      const az = view[a + 2], bz = view[b + 2], cz = view[c + 2];
+      for (let y = y0; y <= y1; y++) {
+       const py = y + .5 - ay, px0 = x0 + .5 - ax;
+       let wb = px0 * bdx + py * bdy - bdx, wc = px0 * cdx + py * cdy - cdx, inside = false;
+       for (let x = x0, o = y * w + x0; x <= x1; x++, o++) {
+        wb += bdx; wc += cdx;
         const wa = 1 - wb - wc;
-        if (wa < -1e-6 || wb < -1e-6 || wc < -1e-6) continue;
-        const f = (k) => a[k] * wa + b[k] * wb + c[k] * wc, z = f('z'), o = y * RES + x;
+        if (wa < -1e-6 || wb < -1e-6 || wc < -1e-6) { if (inside) break; continue; }
+        inside = true;
+        const z = az * wa + bz * wb + cz * wc;
         if (z <= depth[o]) continue;
         depth[o] = z;
-        const nx = f('nx'), ny = f('ny'), nz = f('nz'), l = Math.hypot(nx, ny, nz);
-        const light = facing(nx, ny, nz) / l, t = smooth(-.35, .8, light);
-        let col = sample(tex, f('u'), f('v'));
-        col = [col[0] * mix(.74, 1.06, t), col[1] * mix(.5, 1.05, t), col[2] * mix(.52, 1.02, t)];
-        // 가장자리가 뽀얗게 떠오르는 림 라이트
-        const rim = Math.pow(1 - clamp(nz / l, 0, 1), 2.4);
-        col = mix3(col, [255, 240, 222], rim * mix(.22, .62, t));
-        // 코팅에 맺힌 작고 부드러운 윤기
-        col = mix3(col, [255, 252, 240], smooth(.925, .99, light) * .46 * smooth(.006, .014, Math.abs(f('u') - .575)));
-        data.set([col[0], col[1], col[2], 255], o * 4);
-        mask[o] = 1; lit[o] = light;
+        gx[o] = view[a + 3] * wa + view[b + 3] * wb + view[c + 3] * wc;
+        gy[o] = view[a + 4] * wa + view[b + 4] * wb + view[c + 4] * wc;
+        gz[o] = view[a + 5] * wa + view[b + 5] * wb + view[c + 5] * wc;
+        gu[o] = view[a + 6] * wa + view[b + 6] * wb + view[c + 6] * wc;
+        gv[o] = view[a + 7] * wa + view[b + 7] * wb + view[c + 7] * wc;
+       }
       }
     }
-    for (let i = 0; i < SEG; i++) for (let j = 0; j < SIDES; j++) {
-      const p = vertex(i, j), q = vertex(i + 1, j), s = vertex(i, j + 1), w = vertex(i + 1, j + 1);
-      triangle(p, q, w);
-      triangle(p, w, s);
+    function aim(next) {
+      cam = next;
+      cy = Math.cos(cam.yaw); sy = Math.sin(cam.yaw); ct = Math.cos(cam.tilt); st = Math.sin(cam.tilt);
+      const k = cam.zoom / PX, turn = (x, y, z, o) => {
+        const rx = x * cy - y * sy, ry = x * sy + y * cy;
+        view[o] = rx; view[o + 1] = ry * ct - z * st; view[o + 2] = ry * st + z * ct;
+      };
+      for (let o = 0; o < VERTS * 8; o += 8) {
+        turn(MESH[o], MESH[o + 1], MESH[o + 2], o);
+        view[o] = cam.x + view[o] * k; view[o + 1] = cam.y + (view[o + 1] - (cam.lift || 0)) * k;
+        turn(MESH[o + 3], MESH[o + 4], MESH[o + 5], o + 3);
+        view[o + 6] = MESH[o + 6]; view[o + 7] = MESH[o + 7];
+      }
+      depth.fill(-1e9);
+      for (let i = 0; i < SEG; i++) for (let j = 0; j < SIDES; j++) {
+        const p = i * ROW + j, q = p + ROW;
+        triangle(p, q, q + 1);
+        triangle(p, q + 1, p + 1);
+      }
     }
-    return (cache = { data, mask, lit });
+    /** 사각형 안의 픽셀을 칠한다. paint: Draw가 만든 표면 그림(없으면 맨 도넛) */
+    function shade(paint, x0 = 0, y0 = 0, x1 = w - 1, y1 = h - 1) {
+      const tex = texture = texture || paintTexture();
+      x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(w - 1, x1); y1 = Math.min(h - 1, y1);
+      if (x1 < x0 || y1 < y0) return;
+      const gap = .575 - cam.yaw / TAU, [lx, ly, lz] = LIGHT;
+      for (let y = y0; y <= y1; y++) for (let o = y * w + x0, e = y * w + x1; o <= e; o++) {
+        const at = o * 4;
+        if (depth[o] < -1e8) { data[at + 3] = 0; continue; }
+        const l = 1 / Math.sqrt(gx[o] * gx[o] + gy[o] * gy[o] + gz[o] * gz[o]), nx = gx[o] * l, ny = gy[o] * l, nz = gz[o] * l;
+        const light = nx * lx + ny * ly + nz * lz, t = LIT[(light + 1) * 127.5 | 0], u = gu[o], v = gv[o];
+        const ink = paint ? paint.at(u, v) : 0;
+        let r, g, b;
+        if (ink & 3) {
+          // 초코: 표면을 따라 누운 둥근 튜브로 빛을 계산한다
+          const a = u * TAU + cam.yaw, p = v * TAU, sa = Math.sin(a), ca = Math.cos(a), sp = Math.sin(p), cp = Math.cos(p);
+          const flow = Math.sqrt(TUBE_W * TUBE_W * sp * sp + TUBE_H * TUBE_H * cp * cp), tr = -TUBE_W * sp / flow, tz = TUBE_H * cp / flow;
+          const nu = ((ink >> 8 & 255) - 128) / 127, nv = ((ink >> 16 & 255) - 128) / 127, up = Math.sqrt(Math.max(0, 1 - nu * nu - nv * nv));
+          const mx = -sa * nu + ca * tr * nv + nx * up, my = (ca * ct) * nu + (sa * tr * ct - tz * st) * nv + ny * up, mz = (ca * st) * nu + (sa * tr * st + tz * ct) * nv + nz * up;
+          [r, g, b] = paint.color(ink, mx * lx + my * ly + mz * lz, light);
+        } else {
+          let fx = (u - Math.floor(u)) * TEX_W - .5, fy = (v - Math.floor(v)) * TEX_H - .5;
+          const i0 = Math.floor(fx), j0 = Math.floor(fy); fx -= i0; fy -= j0;
+          const i = (i0 + TEX_W) % TEX_W, i2 = (i0 + 1) % TEX_W, j = (j0 + TEX_H) % TEX_H * TEX_W, j2 = (j0 + 1) % TEX_H * TEX_W;
+          const A = (j + i) * 3, B = (j + i2) * 3, D = (j2 + i) * 3, E = (j2 + i2) * 3;
+          const wa = (1 - fx) * (1 - fy), wb = fx * (1 - fy), wd = (1 - fx) * fy, we = fx * fy;
+          r = (tex[A] * wa + tex[B] * wb + tex[D] * wd + tex[E] * we) * (.74 + .32 * t);
+          g = (tex[A + 1] * wa + tex[B + 1] * wb + tex[D + 1] * wd + tex[E + 1] * we) * (.5 + .55 * t);
+          b = (tex[A + 2] * wa + tex[B + 2] * wb + tex[D + 2] * wd + tex[E + 2] * we) * (.52 + .5 * t);
+          // 가장자리가 뽀얗게 떠오르는 림 라이트
+          const rim = RIM[nz > 0 ? nz * 255 | 0 : 0] * (.22 + .4 * t);
+          r += (255 - r) * rim; g += (240 - g) * rim; b += (222 - b) * rim;
+          // 코팅에 맺힌 작고 부드러운 윤기
+          if (light > .925) {
+            const away = u - gap, s = smooth(.925, .99, light) * .46 * smooth(.006, .014, Math.abs(away - Math.round(away)));
+            r += (255 - r) * s; g += (252 - g) * s; b += (240 - b) * s;
+          }
+        }
+        // 초코 가장자리 아래로 지는 그늘
+        const shady = (ink >> 2 & 63) / 63;
+        data[at] = r * (1 - shady * .4); data[at + 1] = g * (1 - shady * .62); data[at + 2] = b * (1 - shady * .5); data[at + 3] = 255;
+      }
+      const W = x1 - x0 + 1, H = y1 - y0 + 1, size = RES * cam.zoom;
+      ctx.putImageData(image, 0, 0, x0, y0, W, H);
+      ctx.save();
+      ctx.beginPath(); ctx.rect(x0, y0, W, H); ctx.clip();
+      ctx.globalCompositeOperation = 'destination-over';
+      // 들어서 기울이면 그림자도 납작해지고 옅어진다
+      const up = clamp((cam.lift || 0) / 70, 0, 1), flat = Math.cos(Math.min(1.1, Math.abs(cam.tilt - TILT))), tall = size * mix(1, flat * .85, up);
+      ctx.globalAlpha = 1 - .5 * up;
+      ctx.drawImage(groundShadow(), cam.x - size / 2, cam.y - tall / 2 + size * .07 * up, size, tall);
+      ctx.restore();
+    }
+    /** 픽셀 좌표 아래에 보이는 표면. 도넛 밖이면 null */
+    function hit(x, y) {
+      const ix = Math.floor(x), iy = Math.floor(y), seen = (i, j) => i >= 0 && j >= 0 && i < w && j < h && depth[j * w + i] > -1e8;
+      if (!seen(ix, iy)) return null;
+      const o = iy * w + ix, x0 = Math.floor(x - .5), y0 = Math.floor(y - .5), fx = x - .5 - x0, fy = y - .5 - y0;
+      let u = 0, v = 0, sum = 0;
+      for (let k = 0; k < 4; k++) {
+        const i = x0 + (k & 1), j = y0 + (k >> 1), q = j * w + i, weight = (k & 1 ? fx : 1 - fx) * (k >> 1 ? fy : 1 - fy);
+        if (!seen(i, j)) continue;
+        const uu = unwrap(gu[q], gu[o]), vv = unwrap(gv[q], gv[o]);
+        if (Math.abs(uu - gu[o]) > .04 || Math.abs(vv - gv[o]) > .08) continue;
+        u += uu * weight; v += vv * weight; sum += weight;
+      }
+      return sum > .01 ? { u: u / sum, v: v / sum } : { u: gu[o], v: gv[o] };
+    }
+    return { canvas: low, w, h, aim, shade, hit, get cam() { return cam; } };
+  }
+  /** 도넛 한가운데가 중심인 RES×RES 카메라 */
+  function portrait(cam = HOME) {
+    const lens = createLens(RES, RES);
+    lens.aim({ ...cam, x: RES / 2, y: RES / 2, zoom: 1 });
+    return lens;
   }
 
   window.Donut = {
-    UNIT, RES, PX, COS, SIN, PERSPECTIVE, clamp, mix, mix3, ramp, smooth, hash, noise, dab, facing,
-    makeCanvas, pixels, present, enlarge, donut,
+    UNIT, RES, PX, COS, PERSPECTIVE, RING, TUBE_W, TUBE_H, HOME, clamp, mix, mix3, ramp, smooth, hash, noise, dab, facing,
+    makeCanvas, pixels, present, enlarge, point, apart, unwrap, createLens, portrait,
   };
 })();
