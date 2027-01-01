@@ -10,7 +10,7 @@
   };
   const SIZES = { s: 18, m: 32, l: 52 };
   const MIN_STEP = 3, FAR = 1e6;
-  const SHADOW_X = 1, SHADOW_Y = 2;
+  const SHADOW_X = 1, SHADOW_Y = 1;
 
   /** 한 획에 대해 픽셀마다 가장 가까운 선까지의 거리와 방향을 담는다 */
   function makeField() {
@@ -55,7 +55,7 @@
       if (f.d[i] < radius) {
         const k = f.d[i] / radius, inv = f.d[i] ? k * .96 / f.d[i] : 0;
         const nx = f.x[i] * inv, ny = f.y[i] * inv, light = facing(nx, ny, Math.sqrt(1 - nx * nx - ny * ny));
-        const paint = dab(x / 5 + 200, y / 5 + 200);
+        const paint = dab(x / 3.5 + 200, y / 3.5 + 200);
         const s = (light + .2) * .74 + paint * .24 - (1 - clamp(lit[i] + .25, 0, 1)) * .45;
         let c = ramp(colors, clamp(s, 0, 1));
         // 무광이라 빛을 정면으로 받는 좁은 부분만 옅게 밝힌다

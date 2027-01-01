@@ -3,9 +3,9 @@
 // 도넛 좌표계(UNIT)는 한 변이 1000인 정사각형이다.
 (function () {
   'use strict';
-  const UNIT = 1000, C = 500, RES = 270, PX = UNIT / RES;
+  const UNIT = 1000, C = 500, RES = 180, PX = UNIT / RES;
   const OUTER = 446, INNER = 122;
-  const SEG = 18, RINGS = 6;          // 로우폴리 면 분할
+  const SEG = 24, RINGS = 8;          // 로우폴리 면 분할
   const TAU = Math.PI * 2;
 
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -54,7 +54,7 @@
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(src, 0, 0, w, h);
     ctx.imageSmoothingEnabled = true;
-    ctx.globalAlpha = .55;
+    ctx.globalAlpha = .8;
     ctx.drawImage(src, 0, 0, w, h);
     ctx.globalAlpha = 1;
   }
@@ -98,9 +98,27 @@
     return sum / 3 + (hash(i * 2 + far, j + 60) - .5) * .09;
   }
 
-  const CRUST = [[146, 62, 46], [220, 130, 54], [250, 186, 92]];
+  const CRUST = [[170, 84, 58], [226, 142, 68], [252, 194, 106]];
   const SIDE = [[172, 88, 66], [236, 166, 92], [255, 218, 148]];
-  const ICE = [[238, 190, 164], [255, 236, 210], [255, 254, 244]];
+  const ICE = [[226, 164, 138], [255, 236, 212], [255, 255, 248]];
+  // 가장자리를 따라 크고 작게 뭉친 설탕 덩어리 [x, y, 반지름]
+  const clumps = (n, radius, min, max, seed) => Array.from({ length: n }, (_, i) => {
+    const a = (i + (hash(i, seed) - .5) * .7) / n * TAU, big = hash(i, seed + 1);
+    return [Math.cos(a) * radius, Math.sin(a) * radius, min + (max - min) * big * big];
+  });
+  const CLUMPS = [...clumps(25, OUTER - 2, 18, 62, 71), ...clumps(11, INNER, 16, 46, 91)];
+  /** 설탕 덩어리 안으로 들어온 깊이. 음수면 설탕 밖. 이웃 덩어리와는 말랑하게 붙는다. */
+  function sugarDepth(x, y) {
+    // 끊기지 않는 얇은 테 위에 덩어리를 녹여 붙인다
+    const r = Math.hypot(x, y), turn = ((Math.atan2(y, x) + TAU) % TAU) / TAU;
+    const wave = (noise(turn * 12, 3.5, 12) - .5) * 22;
+    let sum = Math.exp((31 + wave - OUTER + r) / 11) + Math.exp((23 + wave * .6 - r + INNER) / 11);
+    for (const [cx, cy, cr] of CLUMPS) {
+      const d = cr - Math.hypot(x - cx, y - cy);
+      if (d > -60) sum += Math.exp(d / 11);
+    }
+    return 11 * Math.log(sum);
+  }
   const SUGAR = [255, 240, 214];
   const SHADOW = [120, 62, 104];
 
@@ -119,7 +137,7 @@
         return [...SHADOW, s * 255];
       }
       const t = clamp((r - ri) / (ro - ri), 0, 1), v = (r - INNER) / (OUTER - INNER) * 2 - 1;
-      const o = j * RES + i, soft = gouraud(t, a), light = mix(soft, facet(t, a), .62);
+      const o = j * RES + i, soft = gouraud(t, a), light = mix(soft, facet(t, a), .16);
       mask[o] = 1; lit[o] = soft;
 
       const u = t * 2 - 1, turn = a / TAU;
@@ -142,15 +160,19 @@
       // 빛 반대편 능선에도 막이 옅게 비친다
       const ridge = Math.exp(-Math.pow((u - .42 + flow * .12) / .09, 2)) * smooth(.75, .45, light);
       c = mix3(c, SUGAR, ridge * .26);
-      // 4) 가장자리에 하얗게 굳은 설탕: 끝은 불규칙하게 부서지고 안쪽으로 얇게 풀린다
-      const edge = Math.min(ro - r, r - ri), inner = r - ri < ro - r;
-      const flake = dab(turn * 30 + 11, r / 24 + 11, 30);
-      const reach = (inner ? 15 : 14) + dab(turn * 17 + (inner ? 60 : 30), .5, 17) * (inner ? 46 : 92) + flake * 40;
-      const haze = 1 - smooth(-4, 46, edge - reach);
-      const crust = 1 - smooth(-3, 5, edge - reach);
-      const chip = smooth(.2, .27, flake) * (1 - smooth(50, 105, edge));
-      const white = ramp(ICE, clamp((light + .34) * .78 + flake * .3, 0, 1));
-      return mix3(c, white, clamp(haze * .26 + crust * .56 + chip * .42, 0, .84));
+      // 4) 가장자리에 도톰하게 굳은 설탕: 높이를 만들어 볼록한 면으로 빛을 받게 한다
+      const H = (x, y) => { const q = clamp(sugarDepth(x, y) / 25 - 1, -1, .9); return 25 * Math.sqrt(1 - q * q); };
+      const depth = sugarDepth(dx, dy);
+      // 설탕 두께만큼 빛 반대쪽 빵에 지는 부드러운 그늘
+      const under = smooth(-10, 10, sugarDepth(dx - 9, dy - 12)) * (1 - smooth(-4, 4, depth));
+      c = mix3(c, [150, 70, 62], under * .42);
+      if (depth <= -3) return c;
+      const e = 5, k = .85, z = Math.sqrt(Math.max(.06, 1 - u * u)) + .25;
+      const nx = Math.cos(a) * u * .75 - (H(dx + e, dy) - H(dx - e, dy)) / (2 * e) * k;
+      const ny = Math.sin(a) * u * .75 - (H(dx, dy + e) - H(dx, dy - e)) / (2 * e) * k;
+      const glow = facing(nx, ny, z) / Math.hypot(nx, ny, z);
+      const white = ramp(ICE, clamp((glow + .28) * .8 + blot * .12, 0, 1));
+      return mix3(c, white, smooth(-3, 14, depth) * .92);
     });
     const data = canvas.getContext('2d').getImageData(0, 0, RES, RES).data;
     return (cache = { data, mask, lit });
@@ -171,8 +193,8 @@
       // 칸마다 가장자리를 짙게 칠한 손그림 질감
       const edge = Math.min(gx % 1, 1 - gx % 1, gy % 1, 1 - gy % 1);
       c = mix3(c, [216, 108, 138], (1 - smooth(0, .09, edge)) * .2);
-      c = mix3(c, [255, 253, 240], clamp(dab(x / 26 + 300, y / 26 + 300) * .9, 0, .4));
-      c = mix3(c, [214, 120, 150], clamp(-dab(x / 30 + 500, y / 17 + 500) * .6, 0, .3));
+      c = mix3(c, [255, 253, 240], clamp(dab(x / 44 + 300, y / 44 + 300) * .6, 0, .25));
+      c = mix3(c, [214, 120, 150], clamp(-dab(x / 48 + 500, y / 36 + 500) * .4, 0, .18));
       if ((i + j) % 2) c = mix3(c, [206, 118, 146], .05);
       // 넓은 주름의 명암과 왼쪽 위에서 번지는 햇빛
       const fold = Math.sin((x * .8 + y * .5) / 120 + noise(x / 260 + 9, y / 260 + 9) * 5);
@@ -183,10 +205,10 @@
   }
 
   /* ---------- 장난감 버튼과 초코펜 ---------- */
-  const UI_PX = 1.5;                  // 버튼의 한 픽셀이 차지하는 CSS 크기
+  const UI_PX = 2;                    // 버튼의 한 픽셀이 차지하는 CSS 크기
   /** 폭신한 쿠션 버튼. colors는 [그늘, 중간, 밝음] */
   function pillow(cssW, cssH, colors) {
-    const w = Math.round(cssW / UI_PX), h = Math.round(cssH / UI_PX), R = Math.min(h / 2, 15), B = 10, DEPTH = 4;
+    const w = Math.round(cssW / UI_PX), h = Math.round(cssH / UI_PX), R = Math.min(h / 2, 12), B = 8, DEPTH = 3;
     const sdf = (x, y, hh) => {
       const qx = Math.abs(x - w / 2) - w / 2 + R, qy = Math.abs(y - hh / 2) - hh / 2 + R;
       const ax = Math.max(qx, 0), ay = Math.max(qy, 0), l = Math.hypot(ax, ay);
