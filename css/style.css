@@ -1,0 +1,91 @@
+:root {
+  --cocoa: #6b4634;
+  --face: #fff3da;
+  --edge: #dcbf94;
+  --spring: cubic-bezier(.3, 1.9, .5, 1);
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; margin: 0; }
+body {
+  overflow: hidden;
+  overscroll-behavior: none;
+  background-color: #eef0d2;
+  color: var(--cocoa);
+  font: 700 15px/1.2 ui-rounded, "SF Pro Rounded", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+  -webkit-user-select: none; user-select: none;
+  -webkit-touch-callout: none;
+}
+.app {
+  height: 100vh; height: 100dvh;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
+  padding: max(12px, env(safe-area-inset-top)) env(safe-area-inset-right) max(16px, env(safe-area-inset-bottom)) env(safe-area-inset-left);
+}
+.top { display: flex; justify-content: space-between; gap: 12px; padding: 0 16px; }
+
+/* main.js가 남는 공간에 맞춰 정사각형 크기를 정한다 */
+.stage { min-width: 0; min-height: 0; display: grid; place-items: center; overflow: hidden; }
+#view { display: block; touch-action: none; cursor: crosshair; }
+
+.dock { width: 100%; max-width: 460px; margin: 0 auto; padding: 0 16px; display: grid; gap: 18px; }
+.tools { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
+.actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+/* 말랑한 장난감 버튼: 두께(아래 그림자)가 눌리면서 줄고 옆으로 퍼진다 */
+button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; touch-action: manipulation; }
+.toy {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 46px; padding: 0 16px;
+  border-radius: 20px;
+  background: var(--face);
+  box-shadow: 0 6px 0 var(--edge), 0 9px 8px rgba(120, 90, 50, .16), inset 0 3px 0 rgba(255, 255, 255, .45);
+  transition: transform .32s var(--spring), box-shadow .18s ease-out;
+  white-space: nowrap;
+}
+.toy:active:not(:disabled) {
+  transform: translateY(5px) scale(1.05, .9);
+  box-shadow: 0 1px 0 var(--edge), 0 2px 3px rgba(120, 90, 50, .16), inset 0 3px 0 rgba(255, 255, 255, .25);
+  transition-duration: .07s;
+}
+.toy:disabled { color: #b69f86; cursor: default; }
+.toy svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.toy-butter { --face: #ffe9ae; --edge: #e0bd74; }
+.toy-mint { --face: #c3e5cd; --edge: #8fc0a0; }
+.toy-coral { --face: #ffc4b3; --edge: #e29682; }
+.actions .toy { min-height: 54px; font-size: 17px; }
+button:focus-visible { outline: 3px solid var(--cocoa); outline-offset: 3px; }
+
+.sizes { display: flex; gap: 8px; }
+.size { width: 48px; height: 48px; padding: 0; }
+.size i { display: block; border-radius: 50%; background: #b89a7c; }
+.size[data-size=s] i { width: 9px; height: 9px; }
+.size[data-size=m] i { width: 16px; height: 16px; }
+.size[data-size=l] i { width: 25px; height: 25px; }
+.size[aria-pressed=true] { --face: #ffd59a; --edge: #d99f5c; }
+.size[aria-pressed=true] i { background: var(--cocoa); }
+
+.pens { display: flex; gap: 4px; }
+.pen { width: 48px; height: 76px; transition: transform .35s var(--spring); transform-origin: 50% 100%; transform: translateY(10px) scale(.84); }
+.pen svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.pen[aria-pressed=true] { transform: translateY(0) scale(1.06); }
+.pen:active { transform: translateY(8px) scale(1.06, .82); transition-duration: .07s; }
+.pen[data-color=dark] { --ink: #7a4e3a; --side: #64402f; --lite: #9a6d55; --tip: #5d3a2b; }
+.pen[data-color=white] { --ink: #fff6e3; --side: #e2c79c; --lite: #fffdf6; --tip: #fffaf0; }
+.pen[data-color=berry] { --ink: #f4a0aa; --side: #dd808d; --lite: #ffc4c8; --tip: #ec8996; }
+
+@media (max-width: 350px) {
+  .pen { width: 42px; }
+  .size { width: 44px; }
+  .sizes { gap: 5px; }
+}
+/* 가로로 눕힌 휴대폰 */
+@media (orientation: landscape) and (max-height: 560px) {
+  .app { grid-template: minmax(0, 1fr) / auto minmax(0, 1fr) auto; align-items: center; padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
+  .top { flex-direction: column; padding: 0; }
+  .stage { height: 100%; }
+  .dock { width: auto; padding: 0; }
+  .tools { flex-direction: column; align-items: center; gap: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toy, .pen { transition: none; }
+}
