@@ -88,8 +88,8 @@
 
   /* ---------- 화면 전환 ---------- */
   let screen = 'kitchen', boxScale = .8;
-  const gift = { ribbon: 'berry', sprite: null, opened: false };
-  const packed = () => ({ box: true, scale: boxScale, x: 0, sprite: gift.sprite, donut: { y: Box.SEAT * boxScale, scale: boxScale * Box.INNER }, lid: gift.opened ? 1 : 0, band: 1, bow: 1, ribbon: gift.ribbon });
+  const gift = { sprite: null, opened: false };
+  const packed = () => ({ box: true, scale: boxScale, x: 0, sprite: gift.sprite, donut: { y: Box.SEAT * boxScale, scale: boxScale * Box.INNER }, lid: gift.opened ? 1 : 0 });
 
   /** 현재 화면에 맞춰 배경 위치와 소품을 다시 놓는다 */
   function arrange() {
@@ -160,18 +160,17 @@
 
   const span = (t, a, b) => Math.min(1, Math.max(0, (t - a) / (b - a)));
   const ease = (v) => v * v * (3 - 2 * v);
-  const spring = (v) => v >= 1 ? 1 : 1 - Math.pow(2, -9 * v) * Math.cos(v * 11);
 
-  /** 도넛이 떠오르고, 상자가 들어오고, 뚜껑과 리본이 차례로 닫힌다 */
+  /** 도넛이 떠오르고, 상자가 들어오고, 뚜껑이 덮인다 */
   async function packUp() {
     if (playing || screen !== 'kitchen') return;
-    Object.assign(gift, { sprite: board.sprite(), opened: true, ribbon: document.querySelector('.ribbon[aria-pressed=true]').dataset.ribbon });
+    Object.assign(gift, { sprite: board.sprite(), opened: true });
     show('pack');
     checkLink();
     $('#pack').classList.add('waiting');
     arrange();
     const from = boxScale;
-    await play(3, (ctx, t) => {
+    await play(2.3, (ctx, t) => {
       // 뚜껑이 닫히기 시작하면 카드가 들어올 자리로 옮긴다
       if (t >= 1.55 && gift.opened) { gift.opened = false; arrange(); }
       const scale = from + (boxScale - from) * ease(span(t, 1.55, 2.2));
@@ -182,7 +181,7 @@
         box: into > 0, scale, x: (1 - into) * (world.w - world.cx + 160) * Donut.PX,
         sprite: gift.sprite, over: lift > .25,
         donut: { y: -240 * lift + Box.SEAT * scale * fit, scale: 1 + (scale * Box.INNER - 1) * fit, squash: Math.sin(squash * Math.PI * 2) * .07 * (1 - squash) },
-        lid: 1 - Math.pow(span(t, 1.55, 2.05), 1.6), band: ease(span(t, 2.1, 2.45)), bow: t > 2.4 ? spring(span(t, 2.4, 3)) : 0, ribbon: gift.ribbon,
+        lid: 1 - Math.pow(span(t, 1.55, 2.05), 1.6),
       });
     });
     $('#pack').classList.remove('waiting');
@@ -196,10 +195,6 @@
       onPick(b.dataset);
     }));
   }
-  pickOne('.ribbon', (d) => {
-    gift.ribbon = d.ribbon;
-    if (!playing) arrange();
-  });
   $('#done').addEventListener('click', packUp);
   $('#back').addEventListener('click', () => show('kitchen'));
 
@@ -227,7 +222,7 @@
     long: '그림이 복잡해서 링크가 길어요. 일부 앱에서는 잘릴 수 있어요.',
     over: '그림이 너무 복잡해서 링크에 다 담을 수 없어요. 선을 줄이거나 사진으로 저장해 주세요.',
   };
-  const makeLink = () => Gift.link({ strokes: board.strokes, ribbon: gift.ribbon, from: $('#from').value, note: $('#note').value }, location.href.split('#')[0]);
+  const makeLink = () => Gift.link({ strokes: board.strokes, from: $('#from').value, note: $('#note').value }, location.href.split('#')[0]);
   /** 길이를 미리 재서 보내기 전에 알려 준다 */
   function checkLink() {
     if (screen !== 'pack') return;
@@ -269,7 +264,7 @@
     if (!location.hash) { if (screen === 'gift') show('kitchen'); return; }
     try {
       received = Gift.open(location.hash);
-      Object.assign(gift, { ribbon: received.ribbon, sprite: Draw.render(received.strokes), opened: false });
+      Object.assign(gift, { sprite: Draw.render(received.strokes), opened: false });
     } catch (err) {
       leave();
       toast('선물 링크가 깨져서 열 수 없어요. 대신 도넛을 꾸며 보세요!', 5000);
@@ -290,7 +285,7 @@
     history.replaceState(null, '', location.pathname + location.search);
     show('kitchen');
   }
-  /** 리본이 풀리고, 뚜껑이 들리고, 도넛이 통 튀어 오른다 */
+  /** 뚜껑이 젖혀지고, 도넛이 통 튀어 오른다 */
   async function unwrap() {
     if (playing || screen !== 'gift' || gift.opened) return;
     const from = boxScale, panel = $('#gift');
@@ -303,13 +298,13 @@
     panel.classList.remove('closed');
     panel.classList.add('waiting');
     // 아래 그림을 그리기 전에 새 카드 크기로 자리를 잡는다
-    const showing = play(2.5, (ctx, t) => {
-      const scale = from + (boxScale - from) * ease(span(t, 0, .7)), hop = span(t, 1.35, 1.85), land = span(t, 1.85, 2.3);
+    const showing = play(1.95, (ctx, t) => {
+      const scale = from + (boxScale - from) * ease(span(t, 0, .7)), hop = span(t, .8, 1.3), land = span(t, 1.3, 1.75);
       Box.draw(ctx, world.cx, world.cy, {
         box: true, scale, x: 0, sprite: gift.sprite,
         donut: { y: Box.SEAT * scale - 100 * Math.sin(hop * Math.PI), scale: scale * Box.INNER * (1 + .07 * Math.sin(hop * Math.PI)), squash: Math.sin(land * Math.PI * 2) * .06 * (1 - land) },
         over: hop > .12 && hop < .88,
-        lid: 1 - Math.pow(1 - span(t, .8, 1.4), 2.4), bow: 1 - ease(span(t, .1, .45)), band: 1 - ease(span(t, .4, .8)), ribbon: gift.ribbon,
+        lid: 1 - Math.pow(1 - span(t, .2, .85), 2.4),
       });
     });
     arrange();

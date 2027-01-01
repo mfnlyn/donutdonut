@@ -1,13 +1,13 @@
 // 선물 링크: 그림과 글을 비트 단위로 눌러 담아 URL 해시에 넣고 다시 꺼낸다.
 //
-// 형식: [CRC16][버전 4비트][리본 2][획 수][획...][이름][한마디]
+// 형식: [CRC16][버전 4비트][예비 2][획 수][획...][이름][한마디]
 //   획   = 색 2, 굵기 2, Rice 매개변수 3, 점 개수, 첫 점(9+9비트), 이후 점은 직전 점과의 차이
 //   글자 = 한글 음절 0+14비트, ASCII 10+7비트, 그 밖 11+21비트
 (function () {
   'use strict';
   const { RES, clamp } = Donut;
   const VERSION = 1, GRID = 2;                     // 좌표는 반 픽셀 단위
-  const COLORS = ['dark', 'white', 'berry'], SIZES = ['s', 'm', 'l'], RIBBONS = ['berry', 'mint', 'butter'];
+  const COLORS = ['dark', 'white', 'berry'], SIZES = ['s', 'm', 'l'];
   const LIMITS = { from: 12, note: 50 };
   const COMFORT = 2000, MAX = 8000;                // 이 길이를 넘으면 잘릴 수 있음 / 보내지 않음
   const DETAIL = [.45, .8, 1.3, 2];                // 단순화 허용 오차(픽셀). 길면 뒤쪽 값을 쓴다
@@ -134,7 +134,7 @@
       if (points.length) lines.push({ color: s.color, size: s.size, points });
     }
     w.put(VERSION, 4);
-    w.put(RIBBONS.indexOf(gift.ribbon), 2);
+    w.put(0, 2);
     w.count(lines.length + 1);
     for (const { color, size, points } of lines) {
       const steps = [];
@@ -179,7 +179,8 @@
     const r = reader(body);
     if (r.get(4) !== VERSION) throw new Error('모르는 버전');
     const pick = (list) => { const v = list[r.get(2)]; if (!v) throw new Error('모르는 값'); return v; };
-    const ribbon = pick(RIBBONS), strokes = [];
+    r.get(2);      // 예비: 예전 링크에는 리본 색이 들어 있다
+    const strokes = [];
     for (let n = r.count(20000) - 1; n > 0; n--) {
       const color = pick(COLORS), size = pick(SIZES), k = r.get(3), points = [];
       let left = r.count(20000), x = r.get(9), y = r.get(9);
@@ -193,7 +194,7 @@
     }
     const from = getText(r, LIMITS.from), note = getText(r, LIMITS.note);
     r.done();
-    return { ribbon, strokes, from, note };
+    return { strokes, from, note };
   }
 
   window.Gift = { LIMITS, letters, link, open };

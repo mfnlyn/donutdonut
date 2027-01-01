@@ -126,13 +126,6 @@ body:not([data-screen=kitchen]) .app { visibility: hidden; }
   90% { transform: rotate(.4deg); }
 }
 .hint { margin: 0; font-size: 15px; line-height: 1.35; color: #a8552f; }
-.ribbons { display: flex; align-items: center; gap: 12px; }
-.ribbons span { margin-right: auto; }
-.ribbon { width: 46px; height: 46px; border-radius: 50%; border: 4px solid #fff; box-shadow: 0 0 0 2px #e6d3b0, 0 4px 6px rgba(120, 84, 54, .22); transition: transform .3s var(--spring); }
-.ribbon[data-ribbon=berry] { background: #f27ba0; }
-.ribbon[data-ribbon=mint] { background: #74cfb7; }
-.ribbon[data-ribbon=butter] { background: #f5c65e; }
-.ribbon[aria-pressed=true] { box-shadow: 0 0 0 4px #7a5842; transform: scale(1.08); }
 .field { display: grid; grid-template-columns: 1fr auto; gap: 5px; }
 .field output { font-size: 15px; color: #947560; }
 .field input, .field textarea {
@@ -177,9 +170,8 @@ body:not([data-screen=kitchen]) .app { visibility: hidden; }
   .panel { gap: 8px; padding: 12px 14px; }
   .field { gap: 3px; }
   .field input, .field textarea { padding: 7px 10px; }
-  .ribbon { width: 40px; height: 40px; }
 }
 @media (prefers-reduced-motion: reduce) {
   #prop.nudge { animation: none; }
-  #world, #world #decor, .orb, .candy, .size, .pen, .panel, .ribbon, .toast { transition: none; }
+  #world, #world #decor, .orb, .candy, .size, .pen, .panel, .toast { transition: none; }
 }
