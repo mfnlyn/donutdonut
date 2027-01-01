@@ -5,7 +5,7 @@
   'use strict';
   const UNIT = 1000, C = 500, RES = 270, PX = UNIT / RES;
   const OUTER = 446, INNER = 122;
-  const SEG = 26, RINGS = 8;          // 정점 수. 명암은 정점에서 구해 면 안쪽으로 번지게 한다
+  const SEG = 18, RINGS = 6;          // 로우폴리 면 분할
   const TAU = Math.PI * 2;
 
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -89,8 +89,18 @@
     return mix(mix(vertexLight[j][i], vertexLight[j][k], fa), mix(vertexLight[j + 1][i], vertexLight[j + 1][k], fa), cb - j);
   }
 
+  /** 점이 놓인 삼각형 면 하나의 밝기. 면마다 색이 아주 조금씩 다르다. */
+  function facet(t, a) {
+    const cb = Math.min(t * RINGS, RINGS - .001), ca = a / TAU * SEG;
+    const j = Math.floor(cb), i = Math.floor(ca) % SEG, k = (i + 1) % SEG, L = vertexLight;
+    const far = ca % 1 + cb % 1 > 1;
+    const sum = far ? L[j + 1][k] + L[j][k] + L[j + 1][i] : L[j][i] + L[j][k] + L[j + 1][i];
+    return sum / 3 + (hash(i * 2 + far, j + 60) - .5) * .09;
+  }
+
   const CRUST = [[146, 62, 46], [220, 130, 54], [250, 186, 92]];
   const SIDE = [[172, 88, 66], [236, 166, 92], [255, 218, 148]];
+  const ICE = [[238, 190, 164], [255, 236, 210], [255, 254, 244]];
   const SUGAR = [255, 240, 214];
   const SHADOW = [120, 62, 104];
 
@@ -109,14 +119,14 @@
         return [...SHADOW, s * 255];
       }
       const t = clamp((r - ri) / (ro - ri), 0, 1), v = (r - INNER) / (OUTER - INNER) * 2 - 1;
-      const o = j * RES + i, light = gouraud(t, a);
-      mask[o] = 1; lit[o] = light;
+      const o = j * RES + i, soft = gouraud(t, a), light = mix(soft, facet(t, a), .62);
+      mask[o] = 1; lit[o] = soft;
 
       const u = t * 2 - 1, turn = a / TAU;
       const brush = dab(turn * 40 + r / 70, r / 20, 40), blot = dab(turn * 15, t * 5 + 20, 15);
 
       // 1) 노릇한 빵: 윗면은 진하게 구워지고 옆면으로 갈수록 연해진다
-      const s = (light + .2) * .8 + brush * .16 + blot * .24;
+      const s = (light + .2) * .8 + brush * .12 + blot * .16;
       const pale = smooth(.66, .95, Math.abs(u) + blot * .12);
       let c = mix3(ramp(CRUST, clamp(s, 0, 1)), ramp(SIDE, clamp(s + .08, 0, 1)), pale * .75);
 
@@ -132,9 +142,15 @@
       // 빛 반대편 능선에도 막이 옅게 비친다
       const ridge = Math.exp(-Math.pow((u - .42 + flow * .12) / .09, 2)) * smooth(.75, .45, light);
       c = mix3(c, SUGAR, ridge * .26);
-      // 4) 가장자리로 흘러 고인 설탕이 얇은 테처럼 비친다
-      const lip = smooth(.9, .97, Math.abs(u)) * (.5 + thick * .5);
-      return mix3(c, light > .1 ? [255, 236, 196] : [226, 150, 128], lip * .42);
+      // 4) 가장자리에 하얗게 굳은 설탕: 끝은 불규칙하게 부서지고 안쪽으로 얇게 풀린다
+      const edge = Math.min(ro - r, r - ri), inner = r - ri < ro - r;
+      const flake = dab(turn * 30 + 11, r / 24 + 11, 30);
+      const reach = (inner ? 15 : 14) + dab(turn * 17 + (inner ? 60 : 30), .5, 17) * (inner ? 46 : 92) + flake * 40;
+      const haze = 1 - smooth(-4, 46, edge - reach);
+      const crust = 1 - smooth(-3, 5, edge - reach);
+      const chip = smooth(.2, .27, flake) * (1 - smooth(50, 105, edge));
+      const white = ramp(ICE, clamp((light + .34) * .78 + flake * .3, 0, 1));
+      return mix3(c, white, clamp(haze * .26 + crust * .56 + chip * .42, 0, .84));
     });
     const data = canvas.getContext('2d').getImageData(0, 0, RES, RES).data;
     return (cache = { data, mask, lit });
