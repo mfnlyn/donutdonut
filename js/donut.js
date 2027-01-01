@@ -36,6 +36,8 @@
   function makeCanvas(w, h) {
     const c = document.createElement('canvas');
     c.width = w; c.height = h;
+    // 한 번만 그려 두는 그림이 그래픽 장치 재시작 때 사라지지 않도록 일반 메모리에 둔다
+    c.getContext('2d', { willReadFrequently: true });
     return c;
   }
   function pixels(w, h, fn) {
@@ -115,7 +117,7 @@
     };
   }
 
-  const SHADOW = [112, 76, 58];
+  const SHADOW = [186, 104, 120];
   let cache;
   /** data: 도넛 RGBA, mask: 그릴 수 있는 픽셀, lit: 픽셀별 밝기(초코에도 적용) */
   function donut() {

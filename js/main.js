@@ -27,7 +27,6 @@
     view.style.width = view.style.height = size + 'px';
     view.style.left = (W - size) / 2 + 'px';
     view.style.top = room * .74 + 'px';
-    dressButtons();
 
     const r = view.getBoundingClientRect(), px = size / RES;
     const key = [innerWidth, innerHeight, px, r.left, r.top].join();
@@ -63,8 +62,6 @@
     paintLayer($('#prop'), propLow);
   }
 
-  const drawTray = (ctx, x = 0) => ctx.drawImage(Kitchen.tray(), Math.round(world.cx - Kitchen.tray().width / 2 + x), world.cy - Kitchen.tray().height / 2);
-
   /* ---------- 화면 전환 ---------- */
   let screen = 'kitchen', boxScale = .8;
   const gift = { ribbon: 'berry', sprite: null, opened: false };
@@ -87,7 +84,7 @@
     $('#world').style.transform = `translate(${x}px, ${y}px)`;
     $('#prop').style.transformOrigin = `${world.cx * world.px}px ${world.cy * world.px}px`;
     if (playing) return;
-    paintProp((ctx) => screen === 'kitchen' ? drawTray(ctx) : Box.draw(ctx, world.cx, world.cy, packed()));
+    paintProp((ctx) => screen !== 'kitchen' && Box.draw(ctx, world.cx, world.cy, packed()));
   }
   function show(name) {
     playing = null;
@@ -96,7 +93,6 @@
     $('#prop').classList.remove('nudge');
     document.body.dataset.screen = name;
     document.querySelectorAll('.panel').forEach((p) => { p.hidden = p.id !== name; p.classList.remove('waiting'); });
-    dressButtons();
     arrange();
   }
 
@@ -133,9 +129,8 @@
     $('#pack').classList.add('waiting');
     await play(3, (ctx, t) => {
       const lift = ease(span(t, 0, .4)) * (1 - Math.pow(span(t, 1, 1.28), 2));
-      const away = Math.pow(span(t, .25, .7), 2), into = 1 - Math.pow(1 - span(t, .5, 1), 3);
+      const into = 1 - Math.pow(1 - span(t, .5, 1), 3);
       const fit = ease(span(t, .1, .9)), squash = span(t, 1.28, 1.6);
-      if (away < 1) drawTray(ctx, -away * (world.cx + 150));
       Box.draw(ctx, world.cx, world.cy, {
         box: into > 0, scale: boxScale, x: (1 - into) * (world.w - world.cx + 160) * Donut.PX,
         sprite: gift.sprite, over: lift > .25,
@@ -147,26 +142,10 @@
   }
 
   /* ---------- 버튼 ---------- */
-  const FACES = {
-    cream: [[168, 142, 118], [240, 230, 211], [250, 244, 231]],
-    picked: [[146, 104, 74], [222, 186, 142], [236, 207, 168]],
-    main: [[146, 72, 58], [208, 112, 90], [226, 140, 114]],
-  };
-  const faces = {};
-  function dressButtons() {
-    document.querySelectorAll('.btn').forEach((b) => {
-      if (!b.offsetWidth) return;
-      const name = b.getAttribute('aria-pressed') === 'true' ? 'picked' : b.dataset.face || 'cream';
-      const key = [name, b.offsetWidth, b.offsetHeight].join();
-      faces[key] = faces[key] || `url(${Ui.button(b.offsetWidth, b.offsetHeight, FACES[name]).toDataURL()})`;
-      b.style.backgroundImage = faces[key];
-    });
-  }
   function pickOne(selector, onPick) {
     const buttons = document.querySelectorAll(selector);
     buttons.forEach((b) => b.addEventListener('click', () => {
       buttons.forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
-      dressButtons();
       onPick(b.dataset);
     }));
   }
@@ -276,7 +255,6 @@
     $('#gift-actions').hidden = false;
     panel.classList.remove('closed');
     panel.classList.add('waiting');
-    dressButtons();
     // 아래 그림을 그리기 전에 새 카드 크기로 자리를 잡는다
     const showing = play(2.5, (ctx, t) => {
       const scale = from + (boxScale - from) * ease(span(t, 0, .7)), hop = span(t, 1.35, 1.85), land = span(t, 1.85, 2.3);
@@ -328,6 +306,13 @@
   $('#save').addEventListener('click', () => exportWith(Export.save));
   $('#save-pack').addEventListener('click', () => exportWith(Export.save));
   $('#save-gift').addEventListener('click', () => exportWith(Export.save));
+
+  // 그래픽 장치가 재시작되면 화면의 캔버스가 비므로 전부 다시 그린다
+  document.addEventListener('contextrestored', () => {
+    worldKey = '';
+    fit();
+    board.repaint();
+  }, true);
 
   new ResizeObserver(fit).observe(stage);
   addEventListener('resize', fit);

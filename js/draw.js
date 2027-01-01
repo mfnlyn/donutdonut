@@ -6,7 +6,7 @@
   const COLORS = {
     dark: [[70, 32, 30], [124, 68, 44], [184, 116, 76]],
     white: [[216, 168, 150], [255, 244, 224], [255, 255, 250]],
-    berry: [[190, 62, 104], [248, 132, 158], [255, 190, 200]],
+    berry: [[214, 58, 112], [255, 126, 162], [255, 196, 212]],
   };
   const SIZES = { s: 18, m: 32, l: 52 };
   const MIN_STEP = 3, FAR = 1e6;
@@ -194,6 +194,7 @@
     paint();
     return {
       pen,
+      repaint: schedule,
       get canUndo() { return history.length > 0; },
       get isEmpty() { return strokes.length === 0; },
       undo() {
