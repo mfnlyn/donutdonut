@@ -40,19 +40,36 @@
     </div>
     <div class="actions">
       <button class="btn quiet" id="save" type="button">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10.5M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></svg>저장
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5h3.5l1.6-2.5h5.8l1.6 2.5H20v10.5H4zM12 10.5a3 3 0 1 0 0 6 3 3 0 0 0 0-6"/></svg>사진
       </button>
-      <button class="btn" data-face="main" id="share" type="button">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4.5M7.5 8.5 12 4l4.5 4.5M7 12H5v7.5h14V12h-2"/></svg>공유
-      </button>
+      <button class="btn" data-face="main" id="done" type="button">완료</button>
     </div>
   </div>
 </main>
+
+<form class="panel" id="pack" aria-label="포장하기" autocomplete="off" hidden>
+  <div class="ribbons" role="group" aria-label="리본 색">
+    <span>리본</span>
+    <button class="ribbon" type="button" data-ribbon="berry" aria-pressed="true" aria-label="딸기 리본"></button>
+    <button class="ribbon" type="button" data-ribbon="mint" aria-pressed="false" aria-label="민트 리본"></button>
+    <button class="ribbon" type="button" data-ribbon="butter" aria-pressed="false" aria-label="버터 리본"></button>
+  </div>
+  <label class="field"><span>보내는 사람</span><output id="from-count"></output>
+    <input id="from" type="text" enterkeyhint="next" placeholder="이름"></label>
+  <label class="field"><span>한마디</span><output id="note-count"></output>
+    <textarea id="note" rows="2" enterkeyhint="done" placeholder="맛있게 먹어!"></textarea></label>
+  <div class="row">
+    <button class="btn quiet" id="back" type="button">다시 꾸미기</button>
+    <button class="btn quiet" id="save-pack" type="button">사진 저장</button>
+  </div>
+</form>
 <div class="toast" id="toast" role="status"></div>
 
 <script src="js/donut.js"></script>
 <script src="js/kitchen.js"></script>
 <script src="js/ui.js"></script>
+<script src="js/box.js"></script>
+<script src="js/gift.js"></script>
 <script src="js/draw.js"></script>
 <script src="js/export.js"></script>
 <script src="js/main.js"></script>

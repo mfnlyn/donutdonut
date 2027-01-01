@@ -1,4 +1,4 @@
-// PNG 만들기, 저장, 공유
+// 사진(PNG) 저장
 (function () {
   'use strict';
   const SIZE = 1080;
@@ -29,20 +29,5 @@
     return 'saved';
   }
 
-  /** 'shared' | 'cancelled' | 'fallback'(공유 대신 저장함) */
-  async function share(sprite) {
-    const file = await toFile(sprite), data = { files: [file] };
-    if (navigator.share && navigator.canShare && navigator.canShare(data)) {
-      try {
-        await navigator.share(data);
-        return 'shared';
-      } catch (err) {
-        if (err.name === 'AbortError') return 'cancelled';
-      }
-    }
-    download(file);
-    return 'fallback';
-  }
-
-  window.Export = { save, share };
+  window.Export = { save };
 })();

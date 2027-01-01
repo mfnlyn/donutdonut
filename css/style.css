@@ -17,7 +17,7 @@ body {
 [hidden] { display: none !important; }
 
 /* 배경과 소품. 위치와 크기는 main.js가 도넛에 맞춘다 */
-#world { position: fixed; }
+#world { position: fixed; transition: transform .8s cubic-bezier(.4, 0, .2, 1); }
 #world canvas { position: absolute; left: 0; top: 0; }
 
 .app {
@@ -55,6 +55,39 @@ button { font: inherit; color: inherit; border: 0; background: none; padding: 0;
 .btn svg { width: 21px; height: 21px; flex: none; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .btn[data-face=main] { color: #fff8ea; font-size: 22px; }
 .actions .btn { min-height: 56px; }
+body:not([data-screen=kitchen]) .app { visibility: hidden; }
+
+/* 포장과 선물 화면의 아래쪽 카드 */
+.panel {
+  position: fixed; z-index: 2; left: 50%; bottom: max(14px, env(safe-area-inset-bottom));
+  width: min(calc(100vw - 28px), 420px);
+  display: grid; gap: 11px; padding: 16px;
+  border-radius: 22px;
+  background: #fbf5e7;
+  box-shadow: 0 4px 0 #cdb99b, 0 10px 18px rgba(70, 48, 36, .3);
+  transform: translateX(-50%);
+  transition: transform .45s cubic-bezier(.2, 1.2, .4, 1), opacity .25s;
+}
+.panel.waiting { opacity: 0; pointer-events: none; transform: translate(-50%, 40px); }
+.row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ribbons { display: flex; align-items: center; gap: 12px; }
+.ribbons span { margin-right: auto; }
+.ribbon { width: 46px; height: 46px; border-radius: 50%; border: 5px solid #fbf5e7; box-shadow: 0 0 0 2px #dccbb0; transition: transform .3s var(--spring); }
+.ribbon[data-ribbon=berry] { background: #dc7f88; }
+.ribbon[data-ribbon=mint] { background: #8fc4ae; }
+.ribbon[data-ribbon=butter] { background: #ecc168; }
+.ribbon[aria-pressed=true] { box-shadow: 0 0 0 3px var(--cocoa); transform: scale(1.08); }
+.field { display: grid; grid-template-columns: 1fr auto; gap: 5px; }
+.field output { font-size: 15px; color: #8d705c; }
+.field input, .field textarea {
+  grid-column: 1 / -1; width: 100%; padding: 10px 12px;
+  border: 2px solid #dccbb0; border-radius: 12px; background: #fffdf7;
+  font: inherit; color: inherit; resize: none;
+  -webkit-user-select: text; user-select: text;
+}
+.field :is(input, textarea):focus { outline: none; border-color: #b98a62; }
+.field ::placeholder { color: #a8937f; }
+
 button:focus-visible { outline: 3px solid var(--cocoa); outline-offset: 3px; border-radius: 16px; }
 
 .sizes { display: flex; gap: 8px; }
@@ -95,6 +128,16 @@ button:focus-visible { outline: 3px solid var(--cocoa); outline-offset: 3px; bor
   .dock { width: auto; padding: 0; }
   .tools { flex-direction: column; gap: 14px; }
 }
+@media (orientation: landscape) {
+  .panel { left: auto; right: max(16px, env(safe-area-inset-right)); bottom: 50%; width: min(42vw, 380px); transform: translateY(50%); }
+  .panel.waiting { transform: translate(40px, 50%); }
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  .panel { gap: 8px; padding: 12px 14px; }
+  .field { gap: 3px; }
+  .field input, .field textarea { padding: 7px 10px; }
+  .ribbon { width: 40px; height: 40px; }
+}
 @media (prefers-reduced-motion: reduce) {
-  .btn, .pen, .toast { transition: none; }
+  #world, .btn, .pen, .panel, .ribbon, .toast { transition: none; }
 }

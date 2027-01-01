@@ -15,6 +15,8 @@
 
   /* ---------- 배치 ---------- */
   // 모든 그림은 같은 픽셀 크기(world.px)를 쓴다. cx, cy는 도넛 중심의 저해상도 좌표.
+  // 포장 화면에서는 아래(가로 화면은 옆)에 패널이 들어오므로 배경을 MARGIN만큼 넉넉히 그려 밀어 올린다.
+  const MARGIN = 230;
   const world = { px: 0, w: 0, h: 0, cx: 0, cy: 0 };
   let worldKey = '';
   function fit() {
@@ -36,8 +38,9 @@
     const back = $('#world');
     back.style.left = r.left + size / 2 - world.cx * px + 'px';
     back.style.top = r.top + size / 2 - world.cy * px + 'px';
-    paintLayer($('#scene'), Kitchen.scene(world.w + 2, world.h + 2, world.cx, world.cy));
-    paintProp((ctx) => ctx.drawImage(Kitchen.tray(), world.cx - Kitchen.tray().width / 2, world.cy - Kitchen.tray().height / 2));
+    const wide = innerWidth > innerHeight, extra = Math.ceil(MARGIN / px);
+    paintLayer($('#scene'), Kitchen.scene(world.w + 2 + (wide ? extra : 0), world.h + 2 + (wide ? 0 : extra), world.cx, world.cy));
+    arrange();
   }
   function paintLayer(canvas, src) {
     if (canvas.width !== src.width * 3 || canvas.height !== src.height * 3) {
@@ -58,6 +61,84 @@
     ctx.clearRect(0, 0, propLow.width, propLow.height);
     draw(ctx);
     paintLayer($('#prop'), propLow);
+  }
+
+  const drawTray = (ctx, x = 0) => ctx.drawImage(Kitchen.tray(), Math.round(world.cx - Kitchen.tray().width / 2 + x), world.cy - Kitchen.tray().height / 2);
+
+  /* ---------- 화면 전환 ---------- */
+  let screen = 'kitchen', boxScale = .8;
+  const gift = { ribbon: 'berry', sprite: null };
+  const packed = () => ({ box: true, scale: boxScale, x: 0, sprite: gift.sprite, donut: { y: -26, scale: boxScale * Box.INNER }, lid: 0, band: 1, bow: 1, ribbon: gift.ribbon });
+
+  /** 현재 화면에 맞춰 배경 위치와 소품을 다시 놓는다 */
+  function arrange() {
+    const panel = document.querySelector('.panel:not([hidden])');
+    let x = 0, y = 0;
+    if (panel) {
+      const p = panel.getBoundingClientRect(), u = world.px / Donut.PX, wide = innerWidth > innerHeight;
+      const freeW = wide ? p.left - 12 : innerWidth, freeH = wide ? innerHeight - 24 : p.top - 24;
+      boxScale = Math.min(.84, freeW / (1110 * u), freeH / (1010 * u));
+      const r = view.getBoundingClientRect();
+      x = wide ? freeW / 2 - (r.left + r.width / 2) : 0;
+      y = 12 + freeH / 2 + 62 * boxScale * u - (r.top + r.height / 2);
+      x = Math.max(-MARGIN, Math.min(0, x));
+      y = Math.max(wide ? 0 : -MARGIN, Math.min(0, y));
+    }
+    $('#world').style.transform = `translate(${x}px, ${y}px)`;
+    if (playing) return;
+    paintProp((ctx) => screen === 'kitchen' ? drawTray(ctx) : Box.draw(ctx, world.cx, world.cy, packed()));
+  }
+  function show(name) {
+    screen = name;
+    document.body.dataset.screen = name;
+    document.querySelectorAll('.panel').forEach((p) => { p.hidden = p.id !== name; });
+    dressButtons();
+    arrange();
+  }
+
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  let playing = null;
+  /** draw(초)를 매 프레임 부른다. 화면을 탭하면 끝으로 건너뛴다. */
+  function play(seconds, draw) {
+    return new Promise((resolve) => {
+      const start = performance.now();
+      const run = playing = { skip: calm.matches };
+      const tick = (now) => {
+        if (playing !== run) return;
+        const t = run.skip ? seconds : Math.min(seconds, Math.max(0, (now - start) / 1000));
+        paintProp((ctx) => draw(ctx, t));
+        if (t < seconds) { requestAnimationFrame(tick); return; }
+        playing = null;
+        resolve();
+      };
+      requestAnimationFrame(tick);
+    });
+  }
+  addEventListener('pointerdown', () => { if (playing) playing.skip = true; }, true);
+
+  const span = (t, a, b) => Math.min(1, Math.max(0, (t - a) / (b - a)));
+  const ease = (v) => v * v * (3 - 2 * v);
+  const spring = (v) => v >= 1 ? 1 : 1 - Math.pow(2, -9 * v) * Math.cos(v * 11);
+
+  /** 도넛이 떠오르고, 상자가 들어오고, 뚜껑과 리본이 차례로 닫힌다 */
+  async function packUp() {
+    if (playing || screen !== 'kitchen') return;
+    gift.sprite = board.sprite();
+    show('pack');
+    $('#pack').classList.add('waiting');
+    await play(3, (ctx, t) => {
+      const lift = ease(span(t, 0, .4)) * (1 - Math.pow(span(t, 1, 1.28), 2));
+      const away = Math.pow(span(t, .25, .7), 2), into = 1 - Math.pow(1 - span(t, .5, 1), 3);
+      const fit = ease(span(t, .1, .9)), squash = span(t, 1.28, 1.6);
+      if (away < 1) drawTray(ctx, -away * (world.cx + 150));
+      Box.draw(ctx, world.cx, world.cy, {
+        box: into > 0, scale: boxScale, x: (1 - into) * (world.w - world.cx + 160) * Donut.PX,
+        sprite: gift.sprite, over: lift > .25,
+        donut: { y: -210 * lift - 26 * fit, scale: 1 + (boxScale * Box.INNER - 1) * fit, squash: Math.sin(squash * Math.PI * 2) * .07 * (1 - squash) },
+        lid: t < 1.55 ? null : Math.pow(1 - span(t, 1.55, 1.95), 2), band: ease(span(t, 2, 2.4)), bow: t > 2.35 ? spring(span(t, 2.35, 3)) : 0, ribbon: gift.ribbon,
+      });
+    });
+    $('#pack').classList.remove('waiting');
   }
 
   /* ---------- 버튼 ---------- */
@@ -84,6 +165,30 @@
       onPick(b.dataset);
     }));
   }
+  pickOne('.ribbon', (d) => {
+    gift.ribbon = d.ribbon;
+    if (!playing) arrange();
+  });
+  $('#done').addEventListener('click', packUp);
+  $('#back').addEventListener('click', () => show('kitchen'));
+
+  /* ---------- 이름과 한마디 ---------- */
+  const LIMITS = { from: 12, note: 50 };
+  for (const id of ['from', 'note']) {
+    const field = $('#' + id), count = $('#' + id + '-count');
+    const update = (e) => {
+      const letters = Gift.letters(field.value);
+      // 한글 조합 중에는 건드리지 않고, 조합이 끝났을 때 넘친 글자를 자른다
+      if (letters.length > LIMITS[id] && !(e && e.isComposing)) field.value = letters.slice(0, LIMITS[id]).join('');
+      count.textContent = Math.min(letters.length, LIMITS[id]) + '/' + LIMITS[id];
+    };
+    field.addEventListener('input', update);
+    field.addEventListener('compositionend', update);
+    field.addEventListener('blur', update);
+    update();
+  }
+  $('#pack').addEventListener('submit', (e) => e.preventDefault());
+
   document.querySelectorAll('.pen').forEach((b) => b.append(Ui.bag(Draw.COLORS[b.dataset.color])));
   pickOne('.pen', (d) => { board.pen.color = d.color; });
   pickOne('.size', (d) => { board.pen.size = d.size; });
@@ -96,7 +201,6 @@
   /* ---------- 저장 ---------- */
   const MESSAGES = {
     saved: '도넛 사진을 저장했어요',
-    fallback: '이 기기에서는 공유 대신 저장했어요',
     failed: '이미지를 만들지 못했어요. 다시 눌러 주세요',
   };
   let toastTimer = 0, busy = false;
@@ -107,7 +211,6 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.classList.remove('show'), ms);
   }
-  // 공유창이 떠 있는 동안 다시 눌러도 한 번만 처리한다
   async function exportWith(action) {
     if (busy) return;
     busy = true;
@@ -117,10 +220,11 @@
     if (MESSAGES[result]) toast(MESSAGES[result]);
   }
   $('#save').addEventListener('click', () => exportWith(Export.save));
-  $('#share').addEventListener('click', () => exportWith(Export.share));
+  $('#save-pack').addEventListener('click', () => exportWith(Export.save));
 
   new ResizeObserver(fit).observe(stage);
   addEventListener('resize', fit);
+  document.body.dataset.screen = screen;
   fit();
   refresh();
   // 글꼴이 늦게 도착하면 버튼 크기가 바뀌므로 다시 입힌다
