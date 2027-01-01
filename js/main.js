@@ -34,6 +34,31 @@
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') { e.preventDefault(); board.undo(); }
   });
 
+  const MESSAGES = {
+    saved: '도넛 그림을 저장했어요',
+    fallback: '이 기기에서는 공유 대신 저장했어요',
+    failed: '이미지를 만들지 못했어요. 다시 눌러 주세요',
+  };
+  let toastTimer = 0, busy = false;
+  function toast(message) {
+    const el = $('#toast');
+    el.textContent = message;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+  }
+  // 공유창이 떠 있는 동안 다시 눌러도 한 번만 처리한다
+  async function exportWith(action) {
+    if (busy) return;
+    busy = true;
+    let result = 'failed';
+    try { result = await action(board); } catch (err) { console.error(err); }
+    busy = false;
+    if (MESSAGES[result]) toast(MESSAGES[result]);
+  }
+  $('#save').addEventListener('click', () => exportWith(Export.save));
+  $('#share').addEventListener('click', () => exportWith(Export.share));
+
   new ResizeObserver(fit).observe(stage);
   fit();
   refresh();
