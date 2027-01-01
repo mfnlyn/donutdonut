@@ -19,6 +19,8 @@ body {
 /* 배경과 소품. 위치와 크기는 main.js가 도넛에 맞춘다 */
 #world { position: fixed; transition: transform .8s cubic-bezier(.4, 0, .2, 1); }
 #world canvas { position: absolute; left: 0; top: 0; }
+/* 벽은 도넛보다 뒤에 있으므로 초점을 살짝 흐린다 */
+#world #decor { opacity: .88; filter: blur(.8px); transition: opacity .4s; }
 
 .app {
   position: relative;
@@ -186,5 +188,5 @@ body:not([data-screen=kitchen]) .app { visibility: hidden; }
 }
 @media (prefers-reduced-motion: reduce) {
   #prop.nudge { animation: none; }
-  #world, .orb, .candy, .size, .pen, .panel, .ribbon, .toast { transition: none; }
+  #world, #world #decor, .orb, .candy, .size, .pen, .panel, .ribbon, .toast { transition: none; }
 }

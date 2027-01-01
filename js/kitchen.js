@@ -9,16 +9,15 @@
   /* ---------- 벽지 ---------- */
   function wallColor(x, y) {
     const up = WALL - y, s = ((x / 92) % 1 + 1) % 1;
-    let c = s < .5 ? [250, 252, 243] : [229, 243, 234];
-    // 줄무늬 사이의 작은 점무늬
-    const dx = (s - .25) * 92, dy = ((up / 92) % 1 - .5) * 92;
-    if (s < .5 && Math.hypot(dx, dy) < 8) c = [206, 231, 218];
+    // 초점이 살짝 나간 듯 경계가 번진 줄무늬와 점무늬
+    const stripe = smooth(0, .16, s) * (1 - smooth(.5, .66, s));
+    const dot = Math.hypot((s - .33) * 92, ((up / 92) % 1 - .5) * 92);
+    let c = mix3([233, 244, 236], [248, 251, 243], stripe);
+    c = mix3(c, [216, 235, 224], .7 * (1 - smooth(3, 15, dot)));
     // 아래쪽 하얀 몰딩
-    if (up < 84) {
-      c = mix3([255, 255, 253], [236, 242, 234], up / 84 * .5);
-      if (up > 70 || (up > 54 && up < 59)) c = [212, 229, 218];
-    }
-    return mix3(c, [186, 196, 176], .4 * (1 - smooth(0, 26, up)));
+    const trim = mix3([255, 255, 253], [214, 230, 219], .75 * smooth(40, 60, up) + .2 * (1 - smooth(0, 40, up)));
+    c = mix3(trim, c, smooth(55, 67, up));
+    return mix3(c, [186, 196, 176], .4 * (1 - smooth(0, 30, up)));
   }
 
   /* ---------- 테이블, 매트, 도일리 ---------- */
@@ -110,23 +109,23 @@
     const CREAM = ['#f0e2c4', '#fffaec', '#e3d2ae'], MINT = ['#9fdccb', '#d3f4ea', '#86cdb9'], LEMON = ['#ffdc86', '#fff2c4', '#f8ca68'], LILAC = ['#c9b2ec', '#e9defb', '#b79cdf'];
 
     // 창문
-    const wx = -535, wy = WALL - 560, ww = 450, wh = 420;
+    const wx = -535, wy = WALL - 440, ww = 450, wh = 330;
     box(wx + 8, wy + 14, ww, wh, 40, 'rgba(140,170,150,.3)');
     box(wx, wy, ww, wh, 38, '#ffffff');
     ctx.save();
     ctx.beginPath(); ctx.roundRect ? ctx.roundRect(wx + 30, wy + 30, ww - 60, wh - 60, 20) : ctx.rect(wx + 30, wy + 30, ww - 60, wh - 60); ctx.clip();
     box(wx, wy, ww, wh, 0, down(wy, wh, '#a9dcfa', '#e9f8ff'));
     for (const [x, y, r] of [[300, 120, 34], [338, 108, 42], [380, 124, 32], [110, 190, 26], [142, 180, 32]]) blob(wx + x, wy + y, r, r * .72, '#ffffff');
-    blob(wx + 110, wy + 430, 210, 130, '#bfe8a6');
-    blob(wx + 350, wy + 440, 200, 150, '#a6dc95');
+    blob(wx + 110, wy + wh + 10, 210, 120, '#bfe8a6');
+    blob(wx + 350, wy + wh + 20, 200, 135, '#a6dc95');
     ctx.restore();
     box(wx + ww / 2 - 12, wy + 20, 24, wh - 40, 0, '#ffffff');
-    box(wx + 20, wy + 222, ww - 40, 22, 0, '#ffffff');
+    box(wx + 20, wy + 172, ww - 40, 22, 0, '#ffffff');
     // 양옆으로 묶은 분홍 커튼과 프릴
     for (const k of [0, 1]) {
       ctx.save();
       ctx.translate(k ? wx + ww + 22 : wx - 22, wy);
-      ctx.scale(k ? -1 : 1, 1);
+      ctx.scale(k ? -1 : 1, wh / 420);
       ctx.fillStyle = across(0, 150, ...CREAM);
       ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(176, 0); ctx.bezierCurveTo(160, 130, 90, 220, 44, 262); ctx.bezierCurveTo(70, 310, 76, 360, 70, 412); ctx.lineTo(0, 412); ctx.fill();
       ctx.strokeStyle = 'rgba(206,186,146,.5)'; ctx.lineWidth = 6;
@@ -168,38 +167,32 @@
       box(x, base - h, w, h, 18, across(x, w, ...c));
       blob(x + w * .5, base - h * .48, 11, 11, 'rgba(255,255,255,.9)');
     }
-    function shelves(x) {
-      const y = WALL - 268, t = WALL - 560;
-      shelf(x, y, 540);
-      jar(x + 30, y, 100, 130, ['#ffe6a0', '#ffd978', '#9fe0cc']);
-      jar(x + 158, y, 88, 104, ['#c9a5f0', '#ffffff', '#ffe6a0']);
-      cup(x + 284, y, 76, 72, MINT);
-      cup(x + 408, y, 76, 72, LEMON);
-      shelf(x + 40, t, 460);
-      for (let i = 0; i < 3; i++) { const c = [MINT, LEMON, LILAC][i]; blob(x + 114 + i * 62, t - 56, 50, 56, c[0]); blob(x + 112 + i * 62, t - 56, 44, 50, '#ffffff'); blob(x + 112 + i * 62, t - 56, 26, 31, c[1]); }
-      cup(x + 350, t, 82, 84, LILAC);
-    }
-    for (const x of [20, -1210, 690]) shelves(x);
+    const y = WALL - 206;
+    shelf(20, y, 540);
+    jar(56, y, 112, 156, ['#ffe6a0', '#ffd978', '#9fe0cc']);
+    jar(204, y, 92, 118, ['#c9a5f0', '#ffffff', '#ffe6a0']);
+    cup(334, y, 76, 76, MINT);
+    cup(446, y, 76, 76, LEMON);
+  }
+
+  /** 벽에 거는 창문과 선반을 높이 h 픽셀에 맞춰 그린다. alone이면 창문만 그린다 */
+  const DECOR = { left: -592, top: WALL - 484, height: 410, width: 1172, alone: 566 };
+  function decor(h, alone) {
+    const k = h / DECOR.height, canvas = Donut.makeCanvas(Math.round((alone ? DECOR.alone : DECOR.width) * k), Math.round(h));
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(k, 0, 0, k, -DECOR.left * k, -DECOR.top * k);
+    decorate(ctx);
+    return canvas;
   }
 
   /** w×h 버퍼에 도넛 중심이 (cx, cy) 픽셀에 오도록 배경을 그린다 */
   function scene(w, h, cx, cy) {
-    const canvas = pixels(w, h, (i, j) => {
+    return pixels(w, h, (i, j) => {
       const x = (i + .5 - cx) * PX, y = (j + .5 - cy) * PX;
       if (y < WALL) return wallColor(x, y);
       const mat = Math.abs(x) < (MAT_X + 12) * (1 + y * PERSPECTIVE) && y > MAT_TOP * COS - 12 && y < MAT_BOTTOM * COS + 12;
       return light(mat ? soft(tableColor, x, y) : tableColor(x, y), x, y);
     });
-    const ctx = canvas.getContext('2d'), line = Math.max(0, Math.round(cy + WALL / PX));
-    ctx.save();
-    ctx.beginPath(); ctx.rect(0, 0, w, line); ctx.clip();
-    ctx.setTransform(1 / PX, 0, 0, 1 / PX, cx, cy);
-    decorate(ctx);
-    ctx.restore();
-    // 뒤쪽은 환하게 날려 도넛보다 앞서지 않게 한다
-    ctx.fillStyle = 'rgba(248,252,245,.24)';
-    ctx.fillRect(0, 0, w, line);
-    return canvas;
   }
 
   /** 저장용 270×270 장면 */
@@ -209,5 +202,5 @@
     return out;
   }
 
-  window.Kitchen = { scene, photo };
+  window.Kitchen = { scene, decor, photo, DECOR, WALL };
 })();

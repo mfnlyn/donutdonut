@@ -39,7 +39,31 @@
     back.style.top = r.top + size / 2 - world.cy * px + 'px';
     const wide = innerWidth > innerHeight, extra = Math.ceil(MARGIN / px);
     paintLayer($('#scene'), Kitchen.scene(world.w + 2 + (wide ? extra : 0), world.h + 2 + (wide ? 0 : extra), world.cx, world.cy));
+    hang(back);
     arrange();
+  }
+  /** 창문과 선반을 벽의 빈 자리에 통째로 들어가는 크기로 건다 */
+  const decor = { left: 0, top: 0, w: 0, h: 0 };
+  function hang(back) {
+    const k = world.px / Donut.PX, { DECOR, WALL } = Kitchen, ratio = DECOR.width / DECOR.height;
+    const floor = parseFloat(back.style.top) + world.cy * world.px + (WALL - 82) * k;
+    const bar = $('.top').getBoundingClientRect(), a = undo.getBoundingClientRect(), b = clear.getBoundingClientRect();
+    // 버튼 아래에 자리가 넉넉하면 거기에, 아니면 두 버튼 사이에 건다
+    const stacked = a.left === b.left || Math.abs(a.top - b.top) > 20, below = !stacked && floor - bar.bottom > 92;
+    const left = below ? 12 : stacked ? a.right + 12 : a.right + 18, right = below || stacked ? innerWidth - 12 : b.left - 18;
+    const room = Math.min(floor - (below ? bar.bottom + 8 : 10), 470 * k);
+    let h = Math.min(room, (right - left) / ratio), alone = false;
+    if (h < room * .7) { alone = true; h = Math.min(room, (right - left) * DECOR.height / DECOR.alone); }
+    decor.h = h < 46 ? 0 : h;
+    $('#decor').hidden = !decor.h;
+    if (!decor.h) return;
+    const src = Kitchen.decor(h / world.px, alone);
+    paintLayer($('#decor'), src);
+    decor.w = src.width * world.px;
+    decor.left = (left + right - decor.w) / 2;
+    decor.top = floor - decor.h - (room - h) / 2;
+    $('#decor').style.left = decor.left - parseFloat(back.style.left) + 'px';
+    $('#decor').style.top = decor.top - parseFloat(back.style.top) + 'px';
   }
   function paintLayer(canvas, src) {
     if (canvas.width !== src.width * 3 || canvas.height !== src.height * 3) {
@@ -82,6 +106,9 @@
       y = Math.max(wide ? 0 : -MARGIN, Math.min(0, y));
     }
     $('#world').style.transform = `translate(${x}px, ${y}px)`;
+    // 화면이 밀려 창문이 잘릴 자리라면 차라리 걷어 둔다
+    const whole = decor.top + y >= 4 && decor.left + x >= 4 && decor.left + x + decor.w <= innerWidth - 4;
+    $('#decor').style.opacity = whole ? '' : 0;
     $('#prop').style.transformOrigin = `${world.cx * world.px}px ${world.cy * world.px}px`;
     if (playing) return;
     paintProp((ctx) => screen !== 'kitchen' && Box.draw(ctx, world.cx, world.cy, packed()));
