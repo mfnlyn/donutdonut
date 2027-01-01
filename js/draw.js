@@ -4,8 +4,8 @@
   const { RES, UNIT, clamp, mix3, ramp, smooth, dab, facing } = Donut;
   // [그늘, 중간, 밝음]
   const COLORS = {
-    dark: [[62, 24, 34], [122, 64, 48], [176, 106, 76]],
-    white: [[206, 150, 158], [255, 242, 222], [255, 255, 248]],
+    dark: [[70, 32, 30], [124, 68, 44], [184, 116, 76]],
+    white: [[216, 168, 150], [255, 244, 224], [255, 255, 250]],
     berry: [[190, 62, 104], [248, 132, 158], [255, 190, 200]],
   };
   const SIZES = { s: 18, m: 32, l: 52 };
@@ -56,10 +56,10 @@
         const k = f.d[i] / radius, inv = f.d[i] ? k * .96 / f.d[i] : 0;
         const nx = f.x[i] * inv, ny = f.y[i] * inv, light = facing(nx, ny, Math.sqrt(1 - nx * nx - ny * ny));
         const paint = dab(x / 3.5 + 200, y / 3.5 + 200);
-        const s = (light + .2) * .74 + paint * .24 - (1 - clamp(lit[i] + .25, 0, 1)) * .45;
+        const s = (light + .2) * .74 + paint * .06 - (1 - clamp(lit[i] + .25, 0, 1)) * .3;
         let c = ramp(colors, clamp(s, 0, 1));
         // 무광이라 빛을 정면으로 받는 좁은 부분만 옅게 밝힌다
-        c = mix3(c, [255, 246, 232], smooth(.95, 1, light) * clamp(.34 + paint * .7, 0, .5));
+        c = mix3(c, [255, 246, 232], smooth(.95, 1, light) * .4);
         data[o] = c[0]; data[o + 1] = c[1]; data[o + 2] = c[2];
         painted++;
       } else if (x >= SHADOW_X && y >= SHADOW_Y) {

@@ -1,5 +1,6 @@
+@font-face { font-family: "Jua"; src: url("../fonts/jua-subset.woff2") format("woff2"); font-display: block; }
 :root {
-  --cocoa: #6a3038;
+  --cocoa: #70402c;
   --spring: cubic-bezier(.3, 1.9, .5, 1);
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -9,7 +10,7 @@ body {
   overscroll-behavior: none;
   background-color: #fbc4c4;
   color: var(--cocoa);
-  font: 800 15px/1.2 ui-rounded, "SF Pro Rounded", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+  font: 400 18px/1.2 "Jua", ui-rounded, "SF Pro Rounded", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
   -webkit-user-select: none; user-select: none;
   -webkit-touch-callout: none;
 }
@@ -50,7 +51,7 @@ button { font: inherit; color: inherit; border: 0; background: none; padding: 0;
 }
 .toy:disabled { color: rgba(106, 48, 56, .45); cursor: default; }
 .toy svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
-.actions .toy { min-height: 60px; font-size: 18px; }
+.actions .toy { min-height: 60px; font-size: 22px; }
 button:focus-visible { outline: 3px solid var(--cocoa); outline-offset: 3px; }
 
 .sizes { display: flex; gap: 8px; }

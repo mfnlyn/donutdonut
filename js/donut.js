@@ -3,9 +3,7 @@
 // 도넛 좌표계(UNIT)는 한 변이 1000인 정사각형이다.
 (function () {
   'use strict';
-  const UNIT = 1000, C = 500, RES = 180, PX = UNIT / RES;
-  const OUTER = 446, INNER = 122;
-  const SEG = 24, RINGS = 8;          // 로우폴리 면 분할
+  const UNIT = 1000, C = 500, RES = 216, PX = UNIT / RES;
   const TAU = Math.PI * 2;
 
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -54,7 +52,7 @@
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(src, 0, 0, w, h);
     ctx.imageSmoothingEnabled = true;
-    ctx.globalAlpha = .8;
+    ctx.globalAlpha = .6;
     ctx.drawImage(src, 0, 0, w, h);
     ctx.globalAlpha = 1;
   }
@@ -64,169 +62,142 @@
     return c;
   }
 
-  /* ---------- 도넛 ---------- */
-  function ring(radius, wobble, seed) {
-    return Array.from({ length: SEG }, (_, i) => {
-      const a = i / SEG * TAU, r = radius + (hash(i, seed) - .5) * wobble;
-      return { x: Math.cos(a) * r, y: Math.sin(a) * r };
-    });
-  }
-  const outerPts = ring(OUTER, 7, 3), innerPts = ring(INNER, 5, 8);
-  function radiusAt(pts, angle) {
-    const i = Math.floor(angle / TAU * SEG) % SEG, a = pts[i], b = pts[(i + 1) % SEG];
-    const ex = b.x - a.x, ey = b.y - a.y;
-    return (a.x * ey - a.y * ex) / (Math.cos(angle) * ey - Math.sin(angle) * ex);
-  }
+  /* ---------- 도넛: 텍스처를 입힌 저폴리곤 3D 모델 ---------- */
+  const RING = 290, TUBE_W = 158, TUBE_H = 132;   // 고리 반지름, 단면의 가로·세로 반지름
+  const SEG = 30, SIDES = 14;                      // 폴리곤 수
+  const TILT = 27 * Math.PI / 180, COS = Math.cos(TILT), SIN = Math.sin(TILT);
+  const TEX_W = 224, TEX_H = 80;
 
-  // 고리 단면의 정점 밝기
-  const vertexLight = Array.from({ length: RINGS + 1 }, (_, j) => Array.from({ length: SEG }, (_, i) => {
-    const u = clamp(j / RINGS * 2 - 1, -.97, .97), a = i / SEG * TAU, z = Math.sqrt(1 - u * u);
-    return facing(Math.cos(a) * u, Math.sin(a) * u, z);
-  }));
-  function gouraud(t, a) {
-    const cb = Math.min(t * RINGS, RINGS - .001), ca = a / TAU * SEG;
-    const j = Math.floor(cb), i = Math.floor(ca) % SEG, k = (i + 1) % SEG, fa = ca % 1;
-    return mix(mix(vertexLight[j][i], vertexLight[j][k], fa), mix(vertexLight[j + 1][i], vertexLight[j + 1][k], fa), cb - j);
-  }
-
-  /** 점이 놓인 삼각형 면 하나의 밝기. 면마다 색이 아주 조금씩 다르다. */
-  function facet(t, a) {
-    const cb = Math.min(t * RINGS, RINGS - .001), ca = a / TAU * SEG;
-    const j = Math.floor(cb), i = Math.floor(ca) % SEG, k = (i + 1) % SEG, L = vertexLight;
-    const far = ca % 1 + cb % 1 > 1;
-    const sum = far ? L[j + 1][k] + L[j][k] + L[j + 1][i] : L[j][i] + L[j][k] + L[j + 1][i];
-    return sum / 3 + (hash(i * 2 + far, j + 60) - .5) * .09;
-  }
-
-  const CRUST = [[170, 84, 58], [226, 142, 68], [252, 194, 106]];
-  const SIDE = [[172, 88, 66], [236, 166, 92], [255, 218, 148]];
-  const ICE = [[226, 164, 138], [255, 236, 212], [255, 255, 248]];
-  // 가장자리를 따라 크고 작게 뭉친 설탕 덩어리 [x, y, 반지름]
-  const clumps = (n, radius, min, max, seed) => Array.from({ length: n }, (_, i) => {
-    const a = (i + (hash(i, seed) - .5) * .7) / n * TAU, big = hash(i, seed + 1);
-    return [Math.cos(a) * radius, Math.sin(a) * radius, min + (max - min) * big * big];
-  });
-  const CLUMPS = [...clumps(25, OUTER - 2, 18, 62, 71), ...clumps(11, INNER, 16, 46, 91)];
-  /** 설탕 덩어리 안으로 들어온 깊이. 음수면 설탕 밖. 이웃 덩어리와는 말랑하게 붙는다. */
-  function sugarDepth(x, y) {
-    // 끊기지 않는 얇은 테 위에 덩어리를 녹여 붙인다
-    const r = Math.hypot(x, y), turn = ((Math.atan2(y, x) + TAU) % TAU) / TAU;
-    const wave = (noise(turn * 12, 3.5, 12) - .5) * 22;
-    let sum = Math.exp((31 + wave - OUTER + r) / 11) + Math.exp((23 + wave * .6 - r + INNER) / 11);
-    for (const [cx, cy, cr] of CLUMPS) {
-      const d = cr - Math.hypot(x - cx, y - cy);
-      if (d > -60) sum += Math.exp(d / 11);
+  /** 손으로 칠한 듯한 텍스처. u: 고리 방향, v: 단면 방향(0 바깥 옆, .25 꼭대기, .5 구멍 쪽) */
+  function paintTexture() {
+    const tex = new Float32Array(TEX_W * TEX_H * 3);
+    for (let j = 0; j < TEX_H; j++) for (let i = 0; i < TEX_W; i++) {
+      const u = (i + .5) / TEX_W, a = u * TAU;
+      let up = (j + .5) / TEX_H * 360;             // 단면 각도
+      if (up > 270) up -= 360;
+      // 꼭대기(90도)에서 얼마나 내려왔는지. 구멍 쪽은 음수로 둔다
+      const down = 90 - up, side = Math.abs(down);
+      // 윗면은 노릇한 갈색, 옆구리에는 튀긴 도넛 특유의 연한 띠
+      let c = mix3([232, 146, 64], [216, 124, 50], smooth(20, 62, side));
+      c = mix3(c, [255, 218, 146], smooth(74, 86, side) * (1 - smooth(100, 112, side)));
+      c = mix3(c, [206, 116, 50], smooth(104, 124, side));
+      c = mix3(c, [196, 98, 38], clamp(dab(u * 18, j / 9, 18) * .8, 0, .32));
+      // 얇은 설탕 코팅: 빵이 비칠 만큼 뽀얗고, 둥글게 흘러내린 끝에 조금 더 고였다
+      const drip = Math.abs(Math.sin(a * 5.5 + .9)) * 11 + Math.abs(Math.sin(a * 8.5 + 2.2)) * 8;
+      const end = down > 0 ? 66 + drip * 1.25 : 74 + 4 * Math.sin(a * 3);
+      const soft = down > 0 ? 2.5 : 8;
+      const inside = 1 - smooth(end - soft, end + soft, side);
+      const pool = down > 0 ? smooth(end - 27, end - 5, side) : .62 * smooth(end - 32, end - 8, side);
+      c = mix3(c, [186, 98, 44], (1 - inside) * (1 - smooth(end, end + 11, side)) * (down > 0 ? .45 : 0));
+      c = mix3(c, [255, 246, 228], inside * (.2 + .68 * pool));
+      // 코팅 두께가 달라 생긴 길쭉한 붓자국
+      c = mix3(c, [255, 232, 178], inside * (1 - pool) * smooth(.02, .26, dab(u * 13 + j * .05, j / 7 + 30, 13)) * .34);
+      tex.set(c, (j * TEX_W + i) * 3);
     }
-    return 11 * Math.log(sum);
+    return tex;
   }
-  const SUGAR = [255, 240, 214];
-  const SHADOW = [120, 62, 104];
+  function sample(tex, u, v) {
+    const x = ((u % 1) + 1) % 1 * TEX_W - .5, y = ((v % 1) + 1) % 1 * TEX_H - .5;
+    const x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0;
+    const at = (i, j, k) => tex[(((j + TEX_H) % TEX_H) * TEX_W + (i + TEX_W) % TEX_W) * 3 + k];
+    return [0, 1, 2].map((k) => mix(mix(at(x0, y0, k), at(x0 + 1, y0, k), fx), mix(at(x0, y0 + 1, k), at(x0 + 1, y0 + 1, k), fx), fy));
+  }
 
+  function vertex(i, j) {
+    const a = i / SEG * TAU, p = j / SIDES * TAU, ca = Math.cos(a), sa = Math.sin(a);
+    const rad = RING + TUBE_W * Math.cos(p), x = ca * rad, y = sa * rad, z = TUBE_H * Math.sin(p);
+    let nr = Math.cos(p) / TUBE_W, nz = Math.sin(p) / TUBE_H;
+    const l = Math.hypot(nr, nz); nr /= l; nz /= l;
+    const nx = ca * nr, ny = sa * nr;
+    return {
+      x: (C + x) / PX, y: (C + y * COS - z * SIN) / PX, z: y * SIN + z * COS,
+      nx, ny: ny * COS - nz * SIN, nz: ny * SIN + nz * COS, u: i / SEG, v: j / SIDES,
+    };
+  }
+
+  const SHADOW = [150, 74, 104];
   let cache;
   /** data: 도넛 RGBA, mask: 그릴 수 있는 픽셀, lit: 픽셀별 밝기(초코에도 적용) */
   function donut() {
     if (cache) return cache;
-    const mask = new Uint8Array(RES * RES), lit = new Float32Array(RES * RES);
-    const canvas = pixels(RES, RES, (i, j) => {
-      const dx = (i + .5) * PX - C, dy = (j + .5) * PX - C;
-      const r = Math.hypot(dx, dy), a = (Math.atan2(dy, dx) + TAU) % TAU;
-      const ro = radiusAt(outerPts, a), ri = radiusAt(innerPts, a);
-      if (r > ro || r < ri) {
-        const q = Math.hypot(dx - 8, dy - 22);
-        const s = .5 * (1 - smooth(-40, 36, q - OUTER)) * smooth(-46, 30, q - INNER + 6);
-        return [...SHADOW, s * 255];
+    const N = RES * RES, tex = paintTexture();
+    const data = new Uint8ClampedArray(N * 4), mask = new Uint8Array(N), lit = new Float32Array(N), depth = new Float32Array(N).fill(-1e9);
+
+    // 식탁보에 닿는 부드러운 그림자
+    for (let j = 0; j < RES; j++) for (let i = 0; i < RES; i++) {
+      const gx = (i + .5) * PX - C - 10, gy = ((j + .5) * PX - C - TUBE_H * SIN) / COS - 12;
+      const off = Math.abs(Math.hypot(gx, gy) - RING);
+      data.set([...SHADOW, 255 * .5 * (1 - smooth(70, 176, off))], (j * RES + i) * 4);
+    }
+
+    function triangle(a, b, c) {
+      const area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+      if (!area) return;
+      const x0 = Math.floor(Math.min(a.x, b.x, c.x)), x1 = Math.ceil(Math.max(a.x, b.x, c.x));
+      const y0 = Math.floor(Math.min(a.y, b.y, c.y)), y1 = Math.ceil(Math.max(a.y, b.y, c.y));
+      for (let y = Math.max(0, y0); y <= Math.min(RES - 1, y1); y++) for (let x = Math.max(0, x0); x <= Math.min(RES - 1, x1); x++) {
+        const px = x + .5, py = y + .5;
+        const wb = ((px - a.x) * (c.y - a.y) - (py - a.y) * (c.x - a.x)) / area;
+        const wc = ((b.x - a.x) * (py - a.y) - (b.y - a.y) * (px - a.x)) / area;
+        const wa = 1 - wb - wc;
+        if (wa < -1e-6 || wb < -1e-6 || wc < -1e-6) continue;
+        const f = (k) => a[k] * wa + b[k] * wb + c[k] * wc, z = f('z'), o = y * RES + x;
+        if (z <= depth[o]) continue;
+        depth[o] = z;
+        const nx = f('nx'), ny = f('ny'), nz = f('nz'), l = Math.hypot(nx, ny, nz);
+        const light = facing(nx, ny, nz) / l, t = smooth(-.35, .8, light);
+        let col = sample(tex, f('u'), f('v'));
+        col = [col[0] * mix(.74, 1.06, t), col[1] * mix(.5, 1.05, t), col[2] * mix(.52, 1.02, t)];
+        // 가장자리가 뽀얗게 떠오르는 림 라이트
+        const rim = Math.pow(1 - clamp(nz / l, 0, 1), 2.4);
+        col = mix3(col, [255, 240, 222], rim * mix(.22, .62, t));
+        // 코팅에 맺힌 작고 부드러운 윤기
+        col = mix3(col, [255, 252, 240], smooth(.925, .99, light) * .46 * smooth(.006, .014, Math.abs(f('u') - .575)));
+        data.set([col[0], col[1], col[2], 255], o * 4);
+        mask[o] = 1; lit[o] = light;
       }
-      const t = clamp((r - ri) / (ro - ri), 0, 1), v = (r - INNER) / (OUTER - INNER) * 2 - 1;
-      const o = j * RES + i, soft = gouraud(t, a), light = mix(soft, facet(t, a), .16);
-      mask[o] = 1; lit[o] = soft;
-
-      const u = t * 2 - 1, turn = a / TAU;
-      const brush = dab(turn * 40 + r / 70, r / 20, 40), blot = dab(turn * 15, t * 5 + 20, 15);
-
-      // 1) 노릇한 빵: 윗면은 진하게 구워지고 옆면으로 갈수록 연해진다
-      const s = (light + .2) * .8 + brush * .12 + blot * .16;
-      const pale = smooth(.66, .95, Math.abs(u) + blot * .12);
-      let c = mix3(ramp(CRUST, clamp(s, 0, 1)), ramp(SIDE, clamp(s + .08, 0, 1)), pale * .75);
-
-      // 2) 빵 전체를 감싼 얇고 투명한 설탕막: 두께가 고르지 않아 군데군데 뽀얗다
-      const thick = clamp(.5 + dab(turn * 18 + r / 160, t * 3.2 + 40, 18) * 1.5, 0, 1);
-      c = mix3(c, SUGAR, (.06 + .26 * thick * thick) * clamp(light + .3, .25, 1));
-
-      // 3) 막 위에 맺힌 부드러운 윤기: 고리를 따라 길게 흐르고 끝은 붓자국처럼 풀린다
-      const flow = dab(turn * 13 + 3, r / 70 + 3, 13);
-      const sheen = smooth(.8, .99, light + flow * .1);
-      const core = smooth(.93, .985, light + flow * .09);
-      c = mix3(c, [255, 244, 216], sheen * .36 + core * .34);
-      // 빛 반대편 능선에도 막이 옅게 비친다
-      const ridge = Math.exp(-Math.pow((u - .42 + flow * .12) / .09, 2)) * smooth(.75, .45, light);
-      c = mix3(c, SUGAR, ridge * .26);
-      // 4) 가장자리에 도톰하게 굳은 설탕: 높이를 만들어 볼록한 면으로 빛을 받게 한다
-      const H = (x, y) => { const q = clamp(sugarDepth(x, y) / 25 - 1, -1, .9); return 25 * Math.sqrt(1 - q * q); };
-      const depth = sugarDepth(dx, dy);
-      // 설탕 두께만큼 빛 반대쪽 빵에 지는 부드러운 그늘
-      const under = smooth(-10, 10, sugarDepth(dx - 9, dy - 12)) * (1 - smooth(-4, 4, depth));
-      c = mix3(c, [150, 70, 62], under * .42);
-      if (depth <= -3) return c;
-      const e = 5, k = .85, z = Math.sqrt(Math.max(.06, 1 - u * u)) + .25;
-      const nx = Math.cos(a) * u * .75 - (H(dx + e, dy) - H(dx - e, dy)) / (2 * e) * k;
-      const ny = Math.sin(a) * u * .75 - (H(dx, dy + e) - H(dx, dy - e)) / (2 * e) * k;
-      const glow = facing(nx, ny, z) / Math.hypot(nx, ny, z);
-      const white = ramp(ICE, clamp((glow + .28) * .8 + blot * .12, 0, 1));
-      return mix3(c, white, smooth(-3, 14, depth) * .92);
-    });
-    const data = canvas.getContext('2d').getImageData(0, 0, RES, RES).data;
+    }
+    for (let i = 0; i < SEG; i++) for (let j = 0; j < SIDES; j++) {
+      const p = vertex(i, j), q = vertex(i + 1, j), s = vertex(i, j + 1), w = vertex(i + 1, j + 1);
+      triangle(p, q, w);
+      triangle(p, w, s);
+    }
     return (cache = { data, mask, lit });
   }
 
   /* ---------- 체크 식탁보 ---------- */
-  const CLOTH = [[255, 249, 232], [255, 212, 204], [249, 168, 174]];
+  const CLOTH = [[255, 250, 236], [255, 212, 208], [250, 170, 176]];
   /** 도넛 중심이 (cx, cy) 픽셀에 오도록 w×h 버퍼에 그린다 */
   function cloth(w, h, cx, cy) {
-    const CELL = 128;
+    const CELL = 118;
     return pixels(w, h, (i, j) => {
       const x = (i + .5 - cx) * PX, y = (j + .5 - cy) * PX;
-      // 천이 살짝 울어 체크가 완벽한 직선이 아니다
-      const wx = x + (noise(x / 210 + 50, y / 210 + 50) - .5) * 34, wy = y + (noise(x / 210 + 80, y / 210 + 20) - .5) * 34;
-      const gx = ((wx / CELL + 100.5) % 2 + 2) % 2, gy = ((wy / CELL + 100.5) % 2 + 2) % 2;
-      const bands = (gx < 1 ? 1 : 0) + (gy < 1 ? 1 : 0);
-      let c = CLOTH[bands];
-      // 칸마다 가장자리를 짙게 칠한 손그림 질감
-      const edge = Math.min(gx % 1, 1 - gx % 1, gy % 1, 1 - gy % 1);
-      c = mix3(c, [216, 108, 138], (1 - smooth(0, .09, edge)) * .2);
-      c = mix3(c, [255, 253, 240], clamp(dab(x / 44 + 300, y / 44 + 300) * .6, 0, .25));
-      c = mix3(c, [214, 120, 150], clamp(-dab(x / 48 + 500, y / 36 + 500) * .4, 0, .18));
-      if ((i + j) % 2) c = mix3(c, [206, 118, 146], .05);
-      // 넓은 주름의 명암과 왼쪽 위에서 번지는 햇빛
-      const fold = Math.sin((x * .8 + y * .5) / 120 + noise(x / 260 + 9, y / 260 + 9) * 5);
-      c = mix3(c, fold > 0 ? [255, 250, 232] : [206, 130, 168], Math.abs(fold) * (fold > 0 ? .16 : .14));
-      const far = smooth(350, 1250, Math.hypot(x + 260, y + 420));
-      return mix3(c, [206, 134, 176], far * .3);
+      const gx = ((x / CELL + 100.5) % 2 + 2) % 2, gy = ((y / (CELL * COS) + 100.5) % 2 + 2) % 2;
+      let c = CLOTH[(gx < 1 ? 1 : 0) + (gy < 1 ? 1 : 0)];
+      // 한 겹만 겹친 칸에는 깅엄 특유의 촘촘한 빗금 짜임
+      if ((gx < 1) !== (gy < 1) && (i + j) % 3 === 0) c = mix3(c, CLOTH[2], .4);
+      const sun = 1 - smooth(0, 900, Math.hypot(x + 300, y + 420));
+      c = mix3(c, [255, 252, 232], sun * .28);
+      return mix3(c, [226, 130, 168], smooth(500, 1500, Math.hypot(x + 300, y + 420)) * .2);
     });
   }
 
   /* ---------- 장난감 버튼과 초코펜 ---------- */
-  const UI_PX = 2;                    // 버튼의 한 픽셀이 차지하는 CSS 크기
-  /** 폭신한 쿠션 버튼. colors는 [그늘, 중간, 밝음] */
+  const UI_PX = 1.25;                 // 버튼의 한 픽셀이 차지하는 CSS 크기
+  /** 크림색 테를 두른 사탕 같은 캡슐 버튼. colors는 [두께, 면, 밝은 면] */
   function pillow(cssW, cssH, colors) {
-    const w = Math.round(cssW / UI_PX), h = Math.round(cssH / UI_PX), R = Math.min(h / 2, 12), B = 8, DEPTH = 3;
-    const sdf = (x, y, hh) => {
-      const qx = Math.abs(x - w / 2) - w / 2 + R, qy = Math.abs(y - hh / 2) - hh / 2 + R;
-      const ax = Math.max(qx, 0), ay = Math.max(qy, 0), l = Math.hypot(ax, ay);
-      const d = l + Math.min(Math.max(qx, qy), 0) - R;
-      const nx = l ? ax / l : (qx > qy ? 1 : 0), ny = l ? ay / l : (qx > qy ? 0 : 1);
-      return [d, nx * Math.sign(x - w / 2), ny * Math.sign(y - hh / 2)];
+    const w = Math.round(cssW / UI_PX), h = Math.round(cssH / UI_PX), DEPTH = 4, FACE = h - DEPTH, BORDER = 3;
+    const sdf = (x, y) => {
+      const R = FACE / 2, q = Math.max(Math.abs(x - w / 2) - w / 2 + R, 0);
+      return Math.hypot(q, y - R) - R;
     };
     return enlarge(pixels(w, h, (i, j) => {
-      const x = i + .5, y = j + .5, paint = dab(x / 9 + w, y / 6 + h);
-      const [d, nx, ny] = sdf(x, y, h - DEPTH);
-      if (d > 0) {
-        if (sdf(x, y, h)[0] > 0 && sdf(x, y - DEPTH, h - DEPTH)[0] > 0) return null;
-        return mix3(colors[0], [110, 50, 90], .22 + paint * .2);
-      }
-      const k = clamp(1 + d / B, 0, 1), bend = k * k * .9;
-      const light = facing(nx * bend, ny * bend, Math.sqrt(1 - bend * bend));
-      const c = ramp(colors, clamp((light + .1) * .88 + paint * .22, 0, 1));
-      return d > -1 ? mix3(c, colors[0], .5) : c;
+      const x = i + .5, y = j + .5, d = sdf(x, y);
+      if (d > 0) return Math.min(sdf(x, y - DEPTH), Math.max(d - DEPTH, sdf(x, y - DEPTH / 2))) < 0 ? colors[0] : null;
+      if (d > -BORDER) return mix3([255, 253, 240], [246, 220, 196], smooth(.5, 1, y / FACE));
+      let c = mix3(colors[2], colors[1], smooth(.12, .7, y / FACE));
+      if (Math.floor((x + y) / 7) % 2) c = mix3(c, colors[2], .22);
+      return d > -BORDER - 1.2 ? mix3(c, colors[0], .35) : c;
     }), 3);
   }
 
@@ -251,7 +222,7 @@
       const label = y > 48 && y < 66 + Math.sin(x / 3) * 1.2;
       const dot = label && Math.hypot(x + 1, y - 57) < 5;
       const c = ramp((y >= 18 && y < 29) || (label && !dot) ? CREAM : colors,
-        clamp((light + .24) * .8 + dab(x / 8 + 40, y / 9) * .26, 0, 1));
+        clamp((light + .24) * .8, 0, 1));
       const seam = Math.abs(y - 18) < 1 || Math.abs(y - 29) < 1 || Math.abs(y - 48) < .9;
       return seam ? mix3(c, [120, 54, 66], .35) : c;
     }), 3);
