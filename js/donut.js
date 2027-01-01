@@ -89,8 +89,9 @@
     return mix(mix(vertexLight[j][i], vertexLight[j][k], fa), mix(vertexLight[j + 1][i], vertexLight[j + 1][k], fa), cb - j);
   }
 
-  const DOUGH = [[158, 74, 58], [224, 138, 62], [255, 204, 116]];
-  const GLAZE = [[204, 112, 88], [244, 176, 104], [255, 224, 164]];
+  const CRUST = [[146, 62, 46], [220, 130, 54], [250, 186, 92]];
+  const SIDE = [[172, 88, 66], [236, 166, 92], [255, 218, 148]];
+  const SUGAR = [255, 240, 214];
   const SHADOW = [120, 62, 104];
 
   let cache;
@@ -111,26 +112,29 @@
       const o = j * RES + i, light = gouraud(t, a);
       mask[o] = 1; lit[o] = light;
 
-      const brush = dab(a / TAU * 40 + r / 70, r / 20, 40), blot = dab(a / TAU * 15, t * 5 + 20, 15);
-      const go = .74 + .06 * Math.sin(a * 7 + .6) + .045 * Math.sin(a * 11 + 2);
-      const gi = -.72 - .05 * Math.sin(a * 5 + 1) - .035 * Math.sin(a * 8);
-      const d = Math.min(go - v, v - gi) + brush * .025;
-      const s = (light + .18) * .84;
+      const u = t * 2 - 1, turn = a / TAU;
+      const brush = dab(turn * 40 + r / 70, r / 20, 40), blot = dab(turn * 15, t * 5 + 20, 15);
 
-      if (d < 0) {
-        // 빵: 구운 얼룩과 글레이즈 아래 그늘
-        let c = ramp(DOUGH, clamp(s + brush * .3 + blot * .2, 0, 1));
-        if (noise(dx / 9 + 90, dy / 9 + 90) > .8) c = mix3(c, DOUGH[0], .28);
-        return mix3(c, [132, 56, 52], .5 * smooth(-.13, 0, d));
-      }
-      // 글레이즈: 도톰한 테두리는 빛 쪽이 밝고 반대쪽이 어둡다
-      const side = (go - v < v - gi ? 1 : -1) * (Math.cos(a) * LIGHT[0] + Math.sin(a) * LIGHT[1]);
-      const rim = 1 - smooth(.02, .15, d);
-      let c = ramp(GLAZE, clamp(s + side * rim * .34 + brush * .2 + blot * .26, 0, 1));
-      // 붓으로 찍은 뿌연 윤기
-      const gloss = smooth(.86, 1, light) * smooth(-.02, .2, dab(a / TAU * 22, t * 4 + 3, 22) + .06);
-      c = mix3(c, [255, 252, 238], gloss * .6);
-      return d < .018 ? mix3(c, [196, 104, 84], .42) : c;
+      // 1) 노릇한 빵: 윗면은 진하게 구워지고 옆면으로 갈수록 연해진다
+      const s = (light + .2) * .8 + brush * .16 + blot * .24;
+      const pale = smooth(.66, .95, Math.abs(u) + blot * .12);
+      let c = mix3(ramp(CRUST, clamp(s, 0, 1)), ramp(SIDE, clamp(s + .08, 0, 1)), pale * .75);
+
+      // 2) 빵 전체를 감싼 얇고 투명한 설탕막: 두께가 고르지 않아 군데군데 뽀얗다
+      const thick = clamp(.5 + dab(turn * 18 + r / 160, t * 3.2 + 40, 18) * 1.5, 0, 1);
+      c = mix3(c, SUGAR, (.06 + .26 * thick * thick) * clamp(light + .3, .25, 1));
+
+      // 3) 막 위에 맺힌 부드러운 윤기: 고리를 따라 길게 흐르고 끝은 붓자국처럼 풀린다
+      const flow = dab(turn * 13 + 3, r / 70 + 3, 13);
+      const sheen = smooth(.8, .99, light + flow * .1);
+      const core = smooth(.93, .985, light + flow * .09);
+      c = mix3(c, [255, 244, 216], sheen * .36 + core * .34);
+      // 빛 반대편 능선에도 막이 옅게 비친다
+      const ridge = Math.exp(-Math.pow((u - .42 + flow * .12) / .09, 2)) * smooth(.75, .45, light);
+      c = mix3(c, SUGAR, ridge * .26);
+      // 4) 가장자리로 흘러 고인 설탕이 얇은 테처럼 비친다
+      const lip = smooth(.9, .97, Math.abs(u)) * (.5 + thick * .5);
+      return mix3(c, light > .1 ? [255, 236, 196] : [226, 150, 128], lip * .42);
     });
     const data = canvas.getContext('2d').getImageData(0, 0, RES, RES).data;
     return (cache = { data, mask, lit });
