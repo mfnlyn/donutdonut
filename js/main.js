@@ -67,8 +67,8 @@
 
   /* ---------- 화면 전환 ---------- */
   let screen = 'kitchen', boxScale = .8;
-  const gift = { ribbon: 'berry', sprite: null };
-  const packed = () => ({ box: true, scale: boxScale, x: 0, sprite: gift.sprite, donut: { y: -26, scale: boxScale * Box.INNER }, lid: 0, band: 1, bow: 1, ribbon: gift.ribbon });
+  const gift = { ribbon: 'berry', sprite: null, opened: false };
+  const packed = () => ({ box: true, scale: boxScale, x: 0, sprite: gift.sprite, donut: { y: -26, scale: boxScale * Box.INNER }, lid: gift.opened ? 1 : 0, band: 1, bow: 1, ribbon: gift.ribbon });
 
   /** 현재 화면에 맞춰 배경 위치와 소품을 다시 놓는다 */
   function arrange() {
@@ -85,13 +85,17 @@
       y = Math.max(wide ? 0 : -MARGIN, Math.min(0, y));
     }
     $('#world').style.transform = `translate(${x}px, ${y}px)`;
+    $('#prop').style.transformOrigin = `${world.cx * world.px}px ${world.cy * world.px}px`;
     if (playing) return;
     paintProp((ctx) => screen === 'kitchen' ? drawTray(ctx) : Box.draw(ctx, world.cx, world.cy, packed()));
   }
   function show(name) {
+    playing = null;
     screen = name;
+    $('#open').hidden = true;
+    $('#prop').classList.remove('nudge');
     document.body.dataset.screen = name;
-    document.querySelectorAll('.panel').forEach((p) => { p.hidden = p.id !== name; });
+    document.querySelectorAll('.panel').forEach((p) => { p.hidden = p.id !== name; p.classList.remove('waiting'); });
     dressButtons();
     arrange();
   }
@@ -123,7 +127,7 @@
   /** 도넛이 떠오르고, 상자가 들어오고, 뚜껑과 리본이 차례로 닫힌다 */
   async function packUp() {
     if (playing || screen !== 'kitchen') return;
-    gift.sprite = board.sprite();
+    Object.assign(gift, { sprite: board.sprite(), opened: false, ribbon: document.querySelector('.ribbon[aria-pressed=true]').dataset.ribbon });
     show('pack');
     checkLink();
     $('#pack').classList.add('waiting');
@@ -233,6 +237,64 @@
     return ok;
   }
 
+  /* ---------- 받은 선물 ---------- */
+  let received = null;
+  function receive() {
+    if (!location.hash) { if (screen === 'gift') show('kitchen'); return; }
+    try {
+      received = Gift.open(location.hash);
+      Object.assign(gift, { ribbon: received.ribbon, sprite: Draw.render(received.strokes), opened: false });
+    } catch (err) {
+      leave();
+      toast('선물 링크가 깨져서 열 수 없어요. 대신 도넛을 꾸며 보세요!', 5000);
+      return;
+    }
+    // 이름과 한마디는 반드시 textContent로만 넣는다
+    $('#gift-from').textContent = received.from ? received.from + '님이 보낸 선물' : '선물이 도착했어요';
+    $('#gift-note').textContent = '상자를 톡 눌러 열어 보세요';
+    $('#gift').classList.add('closed');
+    $('#gift-actions').hidden = true;
+    $('#world').style.transition = 'none';
+    show('gift');
+    requestAnimationFrame(() => requestAnimationFrame(() => { $('#world').style.transition = ''; }));
+    $('#open').hidden = false;
+    $('#prop').classList.add('nudge');
+  }
+  function leave() {
+    history.replaceState(null, '', location.pathname + location.search);
+    show('kitchen');
+  }
+  /** 리본이 풀리고, 뚜껑이 들리고, 도넛이 통 튀어 오른다 */
+  async function unwrap() {
+    if (playing || screen !== 'gift' || gift.opened) return;
+    const from = boxScale, panel = $('#gift');
+    $('#open').hidden = true;
+    $('#prop').classList.remove('nudge');
+    gift.opened = true;
+    $('#gift-from').textContent = received.from ? received.from + '님의 한마디' : '도넛 선물';
+    $('#gift-note').textContent = received.note || '맛있게 먹어요!';
+    $('#gift-actions').hidden = false;
+    panel.classList.remove('closed');
+    panel.classList.add('waiting');
+    dressButtons();
+    // 아래 그림을 그리기 전에 새 카드 크기로 자리를 잡는다
+    const showing = play(2.5, (ctx, t) => {
+      const scale = from + (boxScale - from) * ease(span(t, 0, .7)), hop = span(t, 1.35, 1.85), land = span(t, 1.85, 2.3);
+      Box.draw(ctx, world.cx, world.cy, {
+        box: true, scale, x: 0, sprite: gift.sprite,
+        donut: { y: -26 - 90 * Math.sin(hop * Math.PI), scale: scale * Box.INNER * (1 + .07 * Math.sin(hop * Math.PI)), squash: Math.sin(land * Math.PI * 2) * .06 * (1 - land) },
+        over: hop > .12 && hop < .88,
+        lid: Math.pow(span(t, .8, 1.35), 2), bow: 1 - ease(span(t, .1, .45)), band: 1 - ease(span(t, .4, .8)), ribbon: gift.ribbon,
+      });
+    });
+    arrange();
+    await showing;
+    panel.classList.remove('waiting');
+  }
+  $('#open').addEventListener('click', unwrap);
+  $('#make').addEventListener('click', leave);
+  addEventListener('hashchange', receive);
+
   document.querySelectorAll('.pen').forEach((b) => b.append(Ui.bag(Draw.COLORS[b.dataset.color])));
   pickOne('.pen', (d) => { board.pen.color = d.color; });
   pickOne('.size', (d) => { board.pen.size = d.size; });
@@ -259,18 +321,20 @@
     if (busy) return;
     busy = true;
     let result = 'failed';
-    try { result = await action(board.sprite()); } catch (err) { console.error(err); }
+    try { result = await action(screen === 'gift' ? gift.sprite : board.sprite()); } catch (err) { console.error(err); }
     busy = false;
     if (MESSAGES[result]) toast(MESSAGES[result]);
   }
   $('#save').addEventListener('click', () => exportWith(Export.save));
   $('#save-pack').addEventListener('click', () => exportWith(Export.save));
+  $('#save-gift').addEventListener('click', () => exportWith(Export.save));
 
   new ResizeObserver(fit).observe(stage);
   addEventListener('resize', fit);
   document.body.dataset.screen = screen;
   fit();
   refresh();
+  receive();
   // 글꼴이 늦게 도착하면 버튼 크기가 바뀌므로 다시 입힌다
-  if (document.fonts) document.fonts.ready.then(fit);
+  if (document.fonts) document.fonts.ready.then(() => { fit(); arrange(); });
 })();

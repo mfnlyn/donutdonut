@@ -65,6 +65,15 @@
     <button class="btn" data-face="main" id="send" type="button">선물 보내기</button>
   </div>
 </form>
+<button id="open" type="button" aria-label="상자 열기" hidden></button>
+<section class="panel" id="gift" aria-live="polite" hidden>
+  <h1 id="gift-from"></h1>
+  <p id="gift-note"></p>
+  <div class="row" id="gift-actions">
+    <button class="btn quiet" id="save-gift" type="button" aria-label="사진 저장">사진</button>
+    <button class="btn" data-face="main" id="make" type="button">나도 만들어 보내기</button>
+  </div>
+</section>
 <div class="toast" id="toast" role="status"></div>
 
 <script src="js/donut.js"></script>
