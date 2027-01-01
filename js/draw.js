@@ -174,12 +174,11 @@
         schedule();
         onChange();
       },
-      /** 식탁보까지 합친 저해상도 원본 */
-      render() {
-        const out = Donut.cloth(RES, RES, RES / 2, RES / 2), top = Donut.makeCanvas(RES, RES);
-        top.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(done), RES, RES), 0, 0);
-        out.getContext('2d').drawImage(top, 0, 0);
-        return out;
+      /** 지금 그림이 올라간 도넛의 저해상도 원본 */
+      sprite() {
+        const c = Donut.makeCanvas(RES, RES);
+        c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(done), RES, RES), 0, 0);
+        return c;
       },
     };
   }

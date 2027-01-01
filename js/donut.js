@@ -1,4 +1,4 @@
-// 저해상도 3D풍 렌더러: 도넛, 식탁보, 버튼, 초코펜.
+// 저해상도 3D풍 렌더러의 공통 도구와 도넛.
 // 모든 그림을 작은 픽셀 버퍼에 계단 윤곽으로 그린 뒤 present()로 확대한다.
 // 도넛 좌표계(UNIT)는 한 변이 1000인 정사각형이다.
 (function () {
@@ -115,7 +115,7 @@
     };
   }
 
-  const SHADOW = [150, 74, 104];
+  const SHADOW = [112, 76, 58];
   let cache;
   /** data: 도넛 RGBA, mask: 그릴 수 있는 픽셀, lit: 픽셀별 밝기(초코에도 적용) */
   function donut() {
@@ -123,7 +123,7 @@
     const N = RES * RES, tex = paintTexture();
     const data = new Uint8ClampedArray(N * 4), mask = new Uint8Array(N), lit = new Float32Array(N), depth = new Float32Array(N).fill(-1e9);
 
-    // 식탁보에 닿는 부드러운 그림자
+    // 바닥에 닿는 부드러운 그림자
     for (let j = 0; j < RES; j++) for (let i = 0; i < RES; i++) {
       const gx = (i + .5) * PX - C - 10, gy = ((j + .5) * PX - C - TUBE_H * SIN) / COS - 12;
       const off = Math.abs(Math.hypot(gx, gy) - RING);
@@ -165,68 +165,8 @@
     return (cache = { data, mask, lit });
   }
 
-  /* ---------- 체크 식탁보 ---------- */
-  const CLOTH = [[255, 250, 236], [255, 212, 208], [250, 170, 176]];
-  /** 도넛 중심이 (cx, cy) 픽셀에 오도록 w×h 버퍼에 그린다 */
-  function cloth(w, h, cx, cy) {
-    const CELL = 118;
-    return pixels(w, h, (i, j) => {
-      const x = (i + .5 - cx) * PX, y = (j + .5 - cy) * PX;
-      const gx = ((x / CELL + 100.5) % 2 + 2) % 2, gy = ((y / (CELL * COS) + 100.5) % 2 + 2) % 2;
-      let c = CLOTH[(gx < 1 ? 1 : 0) + (gy < 1 ? 1 : 0)];
-      // 한 겹만 겹친 칸에는 깅엄 특유의 촘촘한 빗금 짜임
-      if ((gx < 1) !== (gy < 1) && (i + j) % 3 === 0) c = mix3(c, CLOTH[2], .4);
-      const sun = 1 - smooth(0, 900, Math.hypot(x + 300, y + 420));
-      c = mix3(c, [255, 252, 232], sun * .28);
-      return mix3(c, [226, 130, 168], smooth(500, 1500, Math.hypot(x + 300, y + 420)) * .2);
-    });
-  }
-
-  /* ---------- 장난감 버튼과 초코펜 ---------- */
-  const UI_PX = 1.25;                 // 버튼의 한 픽셀이 차지하는 CSS 크기
-  /** 크림색 테를 두른 사탕 같은 캡슐 버튼. colors는 [두께, 면, 밝은 면] */
-  function pillow(cssW, cssH, colors) {
-    const w = Math.round(cssW / UI_PX), h = Math.round(cssH / UI_PX), DEPTH = 4, FACE = h - DEPTH, BORDER = 3;
-    const sdf = (x, y) => {
-      const R = FACE / 2, q = Math.max(Math.abs(x - w / 2) - w / 2 + R, 0);
-      return Math.hypot(q, y - R) - R;
-    };
-    return enlarge(pixels(w, h, (i, j) => {
-      const x = i + .5, y = j + .5, d = sdf(x, y);
-      if (d > 0) return Math.min(sdf(x, y - DEPTH), Math.max(d - DEPTH, sdf(x, y - DEPTH / 2))) < 0 ? colors[0] : null;
-      if (d > -BORDER) return mix3([255, 253, 240], [246, 220, 196], smooth(.5, 1, y / FACE));
-      let c = mix3(colors[2], colors[1], smooth(.12, .7, y / FACE));
-      if (Math.floor((x + y) / 7) % 2) c = mix3(c, colors[2], .22);
-      return d > -BORDER - 1.2 ? mix3(c, colors[0], .35) : c;
-    }), 3);
-  }
-
-  /** 물레로 빚은 듯한 짤주머니형 초코펜 (48×84) */
-  function pen(colors) {
-    const CREAM = [[206, 132, 120], [252, 214, 166], [255, 246, 222]];
-    const w = Math.round(48 / UI_PX), h = Math.round(84 / UI_PX);
-    const radius = (y) => {
-      if (y < 3) return 0;
-      if (y < 18) return 2.6 + Math.sqrt(y - 3) * .95;
-      if (y < 29) return y < 21 ? 10 : 8.5 + (y - 21) * .55;
-      if (y < 36) return 13 + 6 * Math.sqrt(1 - Math.pow((36 - y) / 7, 2));
-      if (y > 77) return 13 + 6 * Math.sqrt(Math.max(0, 1 - Math.pow((y - 77) / 7, 2)));
-      return 19 - Math.sin((y - 36) / 41 * Math.PI) * 1.6;
-    };
-    return enlarge(pixels(w, h, (i, j) => {
-      const x = (i + .5) * UI_PX - 24, y = (j + .5) * UI_PX, r = radius(y);
-      if (Math.abs(x) > r) return null;
-      const nx = x / r * .97, slope = clamp((radius(y + 1) - radius(y - 1)) / 2, -1.2, 1.2);
-      const nz = Math.sqrt(1 - nx * nx), l = Math.hypot(1, slope);
-      const light = facing(nx / l, -slope / l, nz / l);
-      const label = y > 48 && y < 66 + Math.sin(x / 3) * 1.2;
-      const dot = label && Math.hypot(x + 1, y - 57) < 5;
-      const c = ramp((y >= 18 && y < 29) || (label && !dot) ? CREAM : colors,
-        clamp((light + .24) * .8, 0, 1));
-      const seam = Math.abs(y - 18) < 1 || Math.abs(y - 29) < 1 || Math.abs(y - 48) < .9;
-      return seam ? mix3(c, [120, 54, 66], .35) : c;
-    }), 3);
-  }
-
-  window.Donut = { UNIT, RES, PX, clamp, mix3, ramp, smooth, dab, facing, makeCanvas, present, donut, cloth, pillow, pen };
+  window.Donut = {
+    UNIT, RES, PX, COS, SIN, clamp, mix, mix3, ramp, smooth, hash, noise, dab, facing,
+    makeCanvas, pixels, present, enlarge, donut,
+  };
 })();

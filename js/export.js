@@ -3,9 +3,9 @@
   'use strict';
   const SIZE = 1080;
 
-  function toFile(board) {
+  function toFile(sprite) {
     const canvas = Donut.makeCanvas(SIZE, SIZE);
-    Donut.present(canvas.getContext('2d'), board.render(), SIZE, SIZE);
+    Donut.present(canvas.getContext('2d'), Kitchen.photo(sprite), SIZE, SIZE);
     const d = new Date(), two = (n) => String(n).padStart(2, '0');
     const stamp = `${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}`;
     return new Promise((resolve, reject) => canvas.toBlob((blob) => {
@@ -24,14 +24,14 @@
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   }
 
-  async function save(board) {
-    download(await toFile(board));
+  async function save(sprite) {
+    download(await toFile(sprite));
     return 'saved';
   }
 
   /** 'shared' | 'cancelled' | 'fallback'(공유 대신 저장함) */
-  async function share(board) {
-    const file = await toFile(board), data = { files: [file] };
+  async function share(sprite) {
+    const file = await toFile(sprite), data = { files: [file] };
     if (navigator.share && navigator.canShare && navigator.canShare(data)) {
       try {
         await navigator.share(data);
