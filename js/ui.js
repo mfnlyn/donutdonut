@@ -25,7 +25,7 @@
       const fill = smooth(64, 68, y + Math.sin(x / 5) * 1.5);
       let c = mix3(ramp(colors, clamp(s, 0, 1)), ramp(FILM, s), fill);
       const shine = smooth(.2, .28, -x / r) * (1 - smooth(.44, .54, -x / r)) * smooth(26, 34, y) * (1 - smooth(52, 60, y));
-      return mix3(c, [255, 252, 244], shine * .7);
+      return mix3(c, [255, 252, 244], shine * .22);
     }), 3);
   }
 

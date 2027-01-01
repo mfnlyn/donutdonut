@@ -69,6 +69,15 @@
     }
     ctx.restore();
   }
+  /** 그림자와 상자 속은 크기가 같으면 한 번만 그려 두고 다시 쓴다 */
+  let inside = { k: 0 };
+  function cachedInside(k) {
+    if (inside.k === k) return inside;
+    const ox = Math.ceil(680 * k), oy = Math.ceil(640 * k), canvas = Donut.makeCanvas(ox * 2, oy + Math.ceil(480 * k)), ctx = canvas.getContext('2d');
+    ctx.setTransform(k, 0, 0, k, ox, oy);
+    drawInside(ctx);
+    return inside = { k, ox, oy, canvas };
+  }
   /** 몸통 앞면. 윗면보다 조금 어둡다 */
   function drawFront(ctx) {
     poly(ctx, front(BODY, FRONT, FLOOR), 14, gradient(ctx, 0, FRONT, 0, FLOOR, '#f9b3c7', '#ec94af'));
@@ -164,7 +173,11 @@
     const place = () => ctx.setTransform(k, 0, 0, k, cx + scene.x / PX, cy);
     ctx.save();
     ctx.imageSmoothingEnabled = true;
-    if (scene.box) { place(); drawInside(ctx); }
+    if (scene.box) {
+      const { canvas, ox, oy } = cachedInside(k);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(canvas, Math.round(cx + scene.x / PX) - ox, cy - oy);
+    }
     if (scene.box && scene.over) drawFront(ctx);
     if (scene.sprite && !(scene.lid === 0)) {
       ctx.setTransform(1 / PX, 0, 0, 1 / PX, cx, cy);
