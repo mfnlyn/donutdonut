@@ -177,7 +177,7 @@ body:not([data-screen=kitchen]) .app { visibility: hidden; }
   .tools { flex-direction: column; gap: 14px; }
 }
 @media (orientation: landscape) {
-  .panel { left: auto; right: max(16px, env(safe-area-inset-right), calc(50vw - 520px)); bottom: 50%; width: min(42vw, 380px); transform: translateY(50%); }
+  .panel { left: auto; right: max(16px, env(safe-area-inset-right)); bottom: 50%; width: min(42vw, 380px); transform: translateY(50%); }
   .panel.waiting { transform: translate(40px, 50%); }
 }
 @media (orientation: landscape) and (max-height: 560px) {

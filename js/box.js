@@ -188,5 +188,5 @@
   }
 
   // 도넛이 상자 안에 앉는 크기와 높이, 그리고 상자 전체의 위아래 끝
-  window.Box = { draw, RIBBONS, INNER: .83, SEAT: -208, TOP: BACK - 10, BOTTOM: FLOOR };
+  window.Box = { draw, RIBBONS, INNER: .83, SEAT: -208, TOP: BACK - 10, BOTTOM: FLOOR, HALF: LID };
 })();

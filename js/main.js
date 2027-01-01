@@ -94,20 +94,29 @@
   /** 현재 화면에 맞춰 배경 위치와 소품을 다시 놓는다 */
   function arrange() {
     const panel = document.querySelector('.panel:not([hidden])');
-    let x = 0, y = 0;
-    if (panel) {
-      const p = panel.getBoundingClientRect(), u = world.px / Donut.PX, wide = innerWidth > innerHeight;
-      const freeW = wide ? p.left - 12 : innerWidth, freeH = wide ? innerHeight - 24 : p.top - 24;
-      boxScale = Math.min(.84, freeW / (1110 * u), freeH / ((Box.BOTTOM - Box.TOP + 50) * u));
-      const r = view.getBoundingClientRect();
-      x = wide ? freeW / 2 - (r.left + r.width / 2) : 0;
-      y = 12 + freeH / 2 - (Box.TOP + Box.BOTTOM) / 2 * boxScale * u - (r.top + r.height / 2);
-      x = Math.max(-MARGIN, Math.min(0, x));
-      y = Math.max(wide ? 0 : -MARGIN, Math.min(0, y));
+    const back = $('#world'), r = view.getBoundingClientRect(), u = world.px / Donut.PX;
+    const midX = r.left + r.width / 2, midY = r.top + r.height / 2;
+    let x = 0, y = 0, zoom = 1;
+    if (panel && innerWidth > innerHeight) {
+      // 넓은 화면: 상자와 카드를 나란히 붙여 한 묶음으로 가운데 놓고, 장면을 통째로 키운다
+      const GAP = 48, card = panel.offsetWidth, half = Box.HALF * u;
+      boxScale = .92;
+      zoom = Math.min(1.2, (innerWidth - 32 - GAP - card) / 2 / (half * boxScale), (innerHeight - 24) / ((Box.BOTTOM - Box.TOP) * boxScale * u));
+      if (zoom < 1) { boxScale *= zoom; zoom = 1; }
+      const reach = half * boxScale * zoom, side = (innerWidth - reach * 2 - GAP - card) / 2;
+      panel.style.right = side + 'px';
+      x = Math.min(0, Math.max(innerWidth - (innerWidth + MARGIN) * zoom, side + reach - midX * zoom));
+      y = Math.min(0, Math.max(innerHeight * (1 - zoom), innerHeight - 12 - (midY + Box.BOTTOM * boxScale * u) * zoom));
+    } else if (panel) {
+      panel.style.right = '';
+      const freeH = panel.getBoundingClientRect().top - 24;
+      boxScale = Math.min(.84, innerWidth / (1110 * u), freeH / ((Box.BOTTOM - Box.TOP + 50) * u));
+      y = Math.max(-MARGIN, Math.min(0, 12 + freeH / 2 - (Box.TOP + Box.BOTTOM) / 2 * boxScale * u - midY));
     }
-    $('#world').style.transform = `translate(${x}px, ${y}px)`;
+    back.style.transformOrigin = `${-parseFloat(back.style.left)}px ${-parseFloat(back.style.top)}px`;
+    back.style.transform = `translate(${x}px, ${y}px) scale(${zoom})`;
     // 화면이 밀려 창문이 잘릴 자리라면 차라리 걷어 둔다
-    const whole = decor.top + y >= 4 && decor.left + x >= 4 && decor.left + x + decor.w <= innerWidth - 4;
+    const left = decor.left * zoom + x, whole = decor.top * zoom + y >= 4 && left >= 4 && left + decor.w * zoom <= innerWidth - 4;
     $('#decor').style.opacity = whole ? '' : 0;
     $('#prop').style.transformOrigin = `${world.cx * world.px}px ${world.cy * world.px}px`;
     if (playing) return;
