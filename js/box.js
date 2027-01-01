@@ -1,20 +1,22 @@
-// 선물 상자, 리본, 도넛이 들어가는 장면. 단위는 UNIT이고, 상자가 바닥에 닿는 면의 중심이 (0, 0)이다.
+// 뚜껑이 뒤로 젖혀지는 한 장짜리 납작한 도넛 상자와 리본. 단위는 UNIT이고, 상자가 바닥에 닿는 면의 중심이 (0, 0)이다.
 (function () {
   'use strict';
-  const { UNIT, PX, PERSPECTIVE, clamp, mix, hash } = Donut;
+  const { UNIT, PX, clamp, mix } = Donut;
   // [그늘, 중간, 밝음]
   const RIBBONS = {
     berry: ['#d93a6e', '#ff6f9c', '#ffc2d6'],
     mint: ['#35a98f', '#74d8bf', '#d0f7ec'],
     butter: ['#eda024', '#ffcf58', '#fff0b4'],
   };
-  // 화면에서 본 상자: 윗면 세로 665, 앞면 높이 222 (약 3:1)
-  const BACK = -555, FRONT = 110, FLOOR = 332, TALL = FLOOR - FRONT;
-  const BODY = 492, LID = 520, SKIRT = 74, BAND = 47, MIDDLE = -232;
+  // 상자 치수: 반폭, 깊이, 높이 / 뚜껑은 몸통보다 살짝 크고 RIM만큼 내려와 덮는다
+  const BODY = 492, DEEP = 887, TALL = 288, LID = 506, OVER = 14, RIM = 132;
+  const OPEN = 1.83, FLOOR = 332;      // 다 열린 각도(약 105도), 앞면 바닥의 화면 높이
 
-  /** 매트와 같은 원근: 화면 위쪽(먼 쪽)일수록 좁아지는 비율 */
-  const narrow = (y) => 1 + (y - FRONT) * PERSPECTIVE;
-  const sink = (y) => 1 - (y - FRONT) * .00012;      // 앞면은 아래로 갈수록 아주 조금 좁아진다
+  /** 상자 속 좌표(가로 x, 높이 h, 앞에서부터의 깊이 z)를 화면으로. 매트와 같은 원근이라 먼 쪽일수록 좁다. */
+  const at = (x, h, z) => [x * (1 + ((h - TALL) * .75 - z * .66) * .000295), FLOOR - z * .75 - h * .66];
+  const FRONT = at(0, TALL, 0)[1], BACK = at(0, TALL, DEEP)[1], MIDDLE = (FRONT + BACK) / 2;
+  /** 뚜껑 좌표(경첩에서부터의 거리 d, 꺾여 내려온 깊이 r)를 각도 a만큼 연 화면 위치로 */
+  const lidAt = (a, x, d, r) => at(x, TALL + 5 + d * Math.sin(a) - r * Math.cos(a), DEEP - d * Math.cos(a) - r * Math.sin(a));
 
   function gradient(ctx, x0, y0, x1, y1, ...stops) {
     const g = ctx.createLinearGradient(x0, y0, x1, y1);
@@ -31,96 +33,100 @@
     ctx.closePath();
     ctx.fill();
   }
-  /** 윗면 방향으로 누운 사다리꼴 */
-  const top = (half, y0, y1) => [[-half * narrow(y0), y0], [half * narrow(y0), y0], [half * narrow(y1), y1], [-half * narrow(y1), y1]];
-  /** 앞면 방향으로 선 사다리꼴 */
-  const front = (half, y0, y1) => [[-half * sink(y0), y0], [half * sink(y0), y0], [half * sink(y1), y1], [-half * sink(y1), y1]];
+  const flat = (half, z0, z1, h) => [at(-half, h, z1), at(half, h, z1), at(half, h, z0), at(-half, h, z0)];
+  const upright = (half, h0, h1, z) => [at(-half, h1, z), at(half, h1, z), at(half, h0, z), at(-half, h0, z)];
 
   /** 바닥에 닿는 부드러운 그림자 */
   function groundShadow(ctx) {
     for (let i = 9; i >= 0; i--) {
       const g = i * 9;
-      poly(ctx, top(BODY + 4 + g, BACK + TALL - g * .5 + 26, FLOOR + 10 + g * .9).map(([x, y]) => [x + 16, y]), 40 + g, 'rgba(112,78,48,.062)');
+      poly(ctx, flat(BODY + 4 + g, -12 - g, DEEP + g * .5, 0).map(([x, y]) => [x + 16, y]), 40 + g, 'rgba(112,78,48,.062)');
     }
-    poly(ctx, [[-BODY * .97, FLOOR - 24], [BODY * .97, FLOOR - 24], [BODY * .97, FLOOR + 9], [-BODY * .97, FLOOR + 9]], 12, 'rgba(96,62,40,.34)');
+    poly(ctx, [[-BODY * .93, FLOOR - 24], [BODY * .93, FLOOR - 24], [BODY * .93, FLOOR + 9], [-BODY * .93, FLOOR + 9]], 12, 'rgba(96,62,40,.34)');
   }
-
+  /** 하얀 안쪽 면과 바닥에 깐 기름종이 */
   function drawInside(ctx) {
-    groundShadow(ctx);
-    poly(ctx, top(BODY, BACK + 10, FRONT + 30), 20, '#ffdbe5');
-    const wall = 20, y0 = BACK + 30, bend = y0 + 120;
-    poly(ctx, top(BODY - wall, y0, FRONT + 20), 10, gradient(ctx, 0, y0, 0, bend, '#f7adc3', '#ef98b3'));
-    // 상자를 채운 구겨진 종이
-    ctx.save();
-    ctx.beginPath();
-    top(BODY - wall, y0, FRONT + 24).forEach((p) => ctx.lineTo(...p));
-    ctx.clip();
-    for (let i = 0; i < 80; i++) {
-      const v = Math.sqrt(hash(i, 2) * .6 + i / 80 * .4), y = mix(bend, FRONT + 20, v), x = (hash(i, 1) * 2 - 1) * (BODY - 30) * narrow(y), r = 62 + hash(i, 3) * 44, a = hash(i, 4) * 6;
-      ctx.fillStyle = ['#ffffff', '#fff6f2', '#fbe9e6', '#f5dcdc'][i % 4];
-      ctx.beginPath();
-      for (let k = 0; k < 5; k++) ctx.lineTo(x + Math.cos(a + k * 1.26) * r, y + Math.sin(a + k * 1.26) * r * .7);
-      ctx.fill();
-    }
+    const W = BODY - 9, back = DEEP - 9;
+    poly(ctx, flat(BODY, 0, DEEP, TALL), 8, '#f4a3bb');
+    poly(ctx, flat(W, 9, back, TALL), 4, '#fbeee6');
+    const wallY = at(0, TALL, back)[1], baseY = at(0, 0, back)[1];
+    poly(ctx, upright(W, 0, TALL, back), 2, gradient(ctx, 0, wallY, 0, baseY, '#fffaf5', '#f3e0d6'));
     for (const k of [-1, 1]) {
-      const x = k * (BODY - wall);
-      ctx.fillStyle = gradient(ctx, x, 0, x - k * 70, 0, 'rgba(196,92,126,.34)', 'rgba(196,92,126,0)');
-      ctx.fillRect(Math.min(x, x - k * 110), y0, 110, FRONT - y0 + 30);
+      const [x0] = at(k * W, TALL, 300), [x1] = at(k * W, 0, 300);
+      poly(ctx, [at(k * W, TALL, back), at(k * W, TALL, 0), at(k * W, 0, 0), at(k * W, 0, back)], 2, gradient(ctx, x0, 0, x1, 0, '#fff6f0', '#ecd3c8'));
     }
-    ctx.restore();
-  }
-  /** 그림자와 상자 속은 크기가 같으면 한 번만 그려 두고 다시 쓴다 */
-  let inside = { k: 0 };
-  function cachedInside(k) {
-    if (inside.k === k) return inside;
-    const ox = Math.ceil(680 * k), oy = Math.ceil(640 * k), canvas = Donut.makeCanvas(ox * 2, oy + Math.ceil(480 * k)), ctx = canvas.getContext('2d');
-    ctx.setTransform(k, 0, 0, k, ox, oy);
-    drawInside(ctx);
-    return inside = { k, ox, oy, canvas };
+    poly(ctx, flat(W, 0, back, 0), 2, '#f6e6dc');
+    // 톱니 가장자리 기름종이
+    const zig = [], n = 22, half = W - 34;
+    for (let i = 0; i <= n * 2; i++) zig.push(at(mix(-half, half, i / n / 2), 6, back - 40 - (i % 2) * 20));
+    zig.push(at(half, 6, 0), at(-half, 6, 0));
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); zig.forEach((p) => ctx.lineTo(...p)); ctx.fill();
   }
   /** 몸통 앞면. 윗면보다 조금 어둡다 */
   function drawFront(ctx) {
-    poly(ctx, front(BODY, FRONT, FLOOR), 14, gradient(ctx, 0, FRONT, 0, FLOOR, '#f9b3c7', '#ec94af'));
-    poly(ctx, front(BODY, FRONT - 2, FRONT + 12), 5, '#ffe9ef');
+    poly(ctx, upright(BODY, 0, TALL, 0), 9, gradient(ctx, 0, FRONT, 0, FLOOR, '#f9b3c7', '#ec94af'));
+    poly(ctx, upright(BODY, TALL - 13, TALL + 3, 0), 4, '#ffe9ef');
   }
+
+  /** 겉면에 찍힌 작은 도넛 무늬 */
+  function rings(ctx, a) {
+    ctx.strokeStyle = 'rgba(246,140,172,.5)';
+    for (let j = 0; j < 7; j++) for (let i = -4; i <= 4; i++) {
+      const u = i * 124 + (j % 2) * 62, d = 72 + j * 127;
+      if (Math.abs(u) > LID - 40) continue;
+      const [x, y] = lidAt(a, u, d, 0), tall = Math.abs(lidAt(a, u, d + 50, 0)[1] - lidAt(a, u, d - 50, 0)[1]) / 100;
+      ctx.lineWidth = 10;
+      ctx.beginPath(); ctx.ellipse(x, y, 17, Math.max(1, 17 * tall), 0, 0, 7); ctx.stroke();
+    }
+  }
+  /** 경첩을 축으로 a만큼 열린 뚜껑. 각도에 따라 겉면 또는 하얀 안쪽이 보인다. */
+  function drawLid(ctx, a) {
+    const long = DEEP + OVER, L = (x, d, r) => lidAt(a, x, d, r);
+    const hinge = L(0, 0, 0)[1], tip = L(0, long, 0)[1], lip = L(0, long, RIM)[1], outside = tip > hinge;
+    const sides = () => {
+      for (const k of [-1, 1]) {
+        // 경첩 쪽은 접힌 선을 따라 비스듬히 잘려 있다
+        const [x0] = L(k * LID, long / 2, 0), [x1] = L(k * LID, long / 2, RIM);
+        poly(ctx, [L(k * LID, 0, 0), L(k * LID, long, 0), L(k * LID, long, RIM), L(k * LID, RIM * 1.1, RIM)], 3,
+          (x1 - x0) * k > 0 ? gradient(ctx, x0, 0, x1, 0, '#ecd5ca', '#fdf1ea') : '#f3a5bc');
+      }
+    };
+    const plate = [L(-LID, long, 0), L(LID, long, 0), L(LID, 0, 0), L(-LID, 0, 0)];
+    if (outside) {
+      sides();
+      poly(ctx, plate, 10, gradient(ctx, -300, hinge, 260, tip, '#fffafb', '#fff0f4', '#ffe0e9'));
+      rings(ctx, a);
+    } else {
+      poly(ctx, plate, 4, gradient(ctx, 0, tip, 0, hinge, '#fffdfa', '#fbeee5', '#efdacf'));
+      sides();
+    }
+    poly(ctx, [L(-LID, long, 0), L(LID, long, 0), L(LID, long, RIM), L(-LID, long, RIM)], 9, gradient(ctx, 0, tip, 0, lip, '#ffcfdb', '#f7b0c5'));
+    // 접힌 모서리가 받는 빛
+    poly(ctx, [[-1, -5], [1, -5], [1, 5], [-1, 5]].map(([k, y]) => [L(k * (LID - 10), long, 0)[0], tip + y]), 4, 'rgba(255,255,255,.75)');
+  }
+
+  function drawBands(ctx, ribbon, t) {
+    const [dark, mid, lite] = RIBBONS[ribbon], soft = 'rgba(196,92,126,.22)', long = DEEP + OVER, half = 40, m = long / 2;
+    const top = (x0, x1, d0, d1, fill, dx = 0, dy = 0) => poly(ctx, [[x0, d0], [x1, d0], [x1, d1], [x0, d1]].map(([x, d]) => { const p = lidAt(0, x, d, 0); return [p[0] + dx, p[1] + dy]; }), 1, fill);
+    const y = lidAt(0, 0, m, 0)[1];
+    top(-LID * t, LID * t, m - 50, m + 50, soft, 0, 10);
+    top(-LID * t, LID * t, m - 50, m + 50, gradient(ctx, 0, y - 37, 0, y + 37, lite, mid, mid, dark));
+    top(-half, half, m * (1 - t), m + m * t, soft, 9);
+    top(-half, half, m * (1 - t), m + m * t, gradient(ctx, -half, 0, half, 0, lite, mid, mid, dark));
+    if (t < .9) return;
+    // 앞 모서리에서 꺾여 뚜껑 옆면, 몸통 앞면으로 내려온다
+    const fold = clamp((t - .9) * 10, 0, 1), edge = lidAt(0, 0, long, 0)[1], lip = lidAt(0, 0, long, RIM)[1];
+    const drop = (y0, y1, fill, r = 1) => poly(ctx, [[-half, y0], [half, y0], [half * .96, y1], [-half * .96, y1]], r, fill);
+    drop(lip - 4, mix(lip, FLOOR, fold), gradient(ctx, 0, lip, 0, FLOOR, dark, mid, dark));
+    drop(lip - 4, lip + 13 * fold, 'rgba(110,30,60,.24)');
+    drop(edge - 4, mix(edge, lip, fold), gradient(ctx, 0, edge, 0, lip, mid, mid, dark));
+    drop(edge - 8, edge + 8, lite, 6);
+  }
+
   function drawDonut(ctx, sprite, { y = 0, scale = 1, squash = 0 }) {
     const s = UNIT * scale;
     ctx.drawImage(sprite, -s / 2 * (1 + squash), -s / 2 * (1 - squash) + y + squash * 60, s * (1 + squash), s * (1 - squash));
-  }
-
-  function drawLid(ctx, closed) {
-    // 뚜껑 아래로 몸통에 지는 얇은 그림자
-    if (closed) poly(ctx, front(BODY, FRONT + SKIRT - 8, FRONT + SKIRT + 17), 4, gradient(ctx, 0, FRONT + SKIRT, 0, FRONT + SKIRT + 17, 'rgba(150,54,88,.42)', 'rgba(150,54,88,0)'));
-    poly(ctx, front(LID, FRONT - 16, FRONT + SKIRT), 15, gradient(ctx, 0, FRONT, 0, FRONT + SKIRT, '#ffcfdb', '#f7b0c5'));
-    poly(ctx, top(LID, BACK, FRONT), 20, gradient(ctx, -300, BACK, 260, FRONT, '#fffafb', '#fff0f4', '#ffe0e9'));
-    ctx.fillStyle = 'rgba(255,164,190,.5)';
-    for (let j = 0; j < 7; j++) for (let i = -5; i <= 5; i++) {
-      const y = BACK + 52 + j * 95 * (1 + j * .012), x = (i * 104 + (j % 2) * 52) * narrow(y);
-      if (Math.abs(x) < (LID - 32) * narrow(y) && y < FRONT - 20) { ctx.beginPath(); ctx.ellipse(x, y, 12 * narrow(y), 9 * narrow(y), 0, 0, 7); ctx.fill(); }
-    }
-    // 앞 모서리가 둥글게 꺾이며 받는 빛
-    poly(ctx, [[-LID + 14, FRONT - 7], [LID - 14, FRONT - 7], [LID - 14, FRONT + 3], [-LID + 14, FRONT + 3]], 5, 'rgba(255,255,255,.75)');
-  }
-
-  function drawBands(ctx, ribbon, t, closed) {
-    const [dark, mid, lite] = RIBBONS[ribbon], soft = 'rgba(196,92,126,.22)';
-    // 가로 리본: 윗면의 원근을 따라 양 끝이 기운다
-    const cross = (y0, y1, fill) => poly(ctx, top(LID * t, y0, y1), 1, fill);
-    cross(MIDDLE - 30, MIDDLE + 52, soft);
-    cross(MIDDLE - 40, MIDDLE + 40, gradient(ctx, 0, MIDDLE - 40, 0, MIDDLE + 40, lite, mid, mid, dark));
-    // 세로 리본: 뒤에서 앞 모서리까지
-    const y0 = mix(MIDDLE, BACK, t), y1 = mix(MIDDLE, FRONT, t);
-    poly(ctx, top(BAND, y0, y1).map(([x, y]) => [x + 9, y]), 1, soft);
-    poly(ctx, top(BAND, y0, y1), 1, gradient(ctx, -BAND, 0, BAND, 0, lite, mid, mid, dark));
-    if (t < .9) return;
-    // 앞 모서리에서 꺾여 뚜껑 옆면, 몸통 앞면으로 내려온다
-    const fold = clamp((t - .9) * 10, 0, 1), edge = FRONT + SKIRT;
-    if (closed) {
-      poly(ctx, front(BAND, edge - 4, mix(edge, FLOOR, fold)), 1, gradient(ctx, 0, edge, 0, FLOOR, dark, mid, dark));
-      poly(ctx, front(BAND, edge - 4, edge + 13 * fold), 1, 'rgba(110,30,60,.24)');
-    }
-    poly(ctx, front(BAND + 1, FRONT - 4, mix(FRONT, edge, fold)), 1, gradient(ctx, 0, FRONT, 0, edge, mid, mid, dark));
-    poly(ctx, front(BAND, FRONT - 9, FRONT + 9), 6, lite);
   }
 
   /** 위로 봉긋하게 선 리본 */
@@ -133,7 +139,7 @@
       ctx.fillStyle = 'rgba(176,72,108,.06)';
       ctx.beginPath(); ctx.ellipse(12, 34, (214 + i * 13) * t, (52 + i * 9) * t, 0, 0, 7); ctx.fill();
     }
-    ctx.scale(t, t);
+    ctx.scale(t * .88, t * .88);
     const mirrored = (draw) => { for (const k of [-1, 1]) { ctx.save(); ctx.scale(k, 1); draw(k); ctx.restore(); } };
     mirrored(() => {
       // 윗면을 따라 늘어진 꼬리
@@ -166,40 +172,37 @@
 
   /**
    * ctx(저해상도)의 (cx, cy) 픽셀을 중심으로 그린다.
-   * scene: { scale, x, box, sprite, donut, lid(0 닫힘, 1 치움, null 없음), band, bow, ribbon }
+   * scene: { scale, x, box, sprite, donut, over(도넛이 상자 밖에 떠 있음), lid(0 닫힘 ~ 1 활짝 열림), band, bow, ribbon }
    */
   function draw(ctx, cx, cy, scene) {
-    const k = scene.scale / PX;
-    const place = () => ctx.setTransform(k, 0, 0, k, cx + scene.x / PX, cy);
+    const k = scene.scale / PX, a = scene.lid * OPEN, closed = scene.lid < .001;
+    // 상자 조각은 항상 이 안에서 그려 좌표가 섞이지 않게 한다
+    const inBox = (...parts) => {
+      if (!scene.box) return;
+      ctx.setTransform(k, 0, 0, k, cx + scene.x / PX, cy);
+      parts.forEach((part) => part(ctx));
+    };
+    const lid = () => drawLid(ctx, a), behind = a > 1.2;
     ctx.save();
     ctx.imageSmoothingEnabled = true;
-    if (scene.box) {
-      const { canvas, ox, oy } = cachedInside(k);
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.drawImage(canvas, Math.round(cx + scene.x / PX) - ox, cy - oy);
-    }
-    if (scene.box && scene.over) drawFront(ctx);
-    if (scene.sprite && !(scene.lid === 0)) {
+    inBox(groundShadow, drawInside);
+    if (behind) inBox(lid);
+    if (scene.over) inBox(drawFront);
+    if (scene.sprite && !closed) {
       ctx.setTransform(1 / PX, 0, 0, 1 / PX, cx, cy);
       drawDonut(ctx, scene.sprite, scene.donut);
     }
-    if (scene.box && !scene.over) {
-      place();
-      drawFront(ctx);
-      if (scene.lid !== null && scene.lid < 1) {
-        const closed = scene.lid < .02;
-        ctx.save();
-        ctx.globalAlpha = clamp((1 - scene.lid) * 3, 0, 1);
-        ctx.translate(0, -scene.lid * 560);
-        drawLid(ctx, closed);
-        if (scene.band > 0) drawBands(ctx, scene.ribbon, scene.band, closed);
-        drawBow(ctx, scene.ribbon, scene.bow);
-        ctx.restore();
-      }
-    }
+    if (!scene.over) inBox(drawFront);
+    if (!behind) inBox(lid);
+    if (closed) inBox(() => {
+      const y = lidAt(0, 0, DEEP + OVER, RIM)[1];
+      poly(ctx, [[-BODY * .97, y], [BODY * .97, y], [BODY * .97, y + 17], [-BODY * .97, y + 17]], 2, gradient(ctx, 0, y, 0, y + 17, 'rgba(150,54,88,.4)', 'rgba(150,54,88,0)'));
+      if (scene.band > 0) drawBands(ctx, scene.ribbon, scene.band);
+      drawBow(ctx, scene.ribbon, scene.bow);
+    });
     ctx.restore();
   }
 
-  // 도넛이 상자 안에 앉는 크기와 높이, 그리고 상자 전체의 위아래 끝
-  window.Box = { draw, RIBBONS, INNER: .83, SEAT: -208, TOP: BACK - 10, BOTTOM: FLOOR, HALF: LID };
+  // 도넛이 상자 안에 앉는 크기와 높이, 그리고 상자 전체의 위아래 끝 (TALLEST: 뚜껑을 열었을 때의 위쪽 끝)
+  window.Box = { draw, RIBBONS, INNER: .83, SEAT: -165, TOP: BACK - 10, TALLEST: lidAt(OPEN, 0, DEEP + OVER, 0)[1] - 12, BOTTOM: FLOOR, HALF: 520 };
 })();

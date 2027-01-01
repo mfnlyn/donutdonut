@@ -97,27 +97,33 @@
     const back = $('#world'), r = view.getBoundingClientRect(), u = world.px / Donut.PX;
     const midX = r.left + r.width / 2, midY = r.top + r.height / 2;
     let x = 0, y = 0, zoom = 1;
+    // 뚜껑이 열려 있으면 젖혀진 뚜껑 끝까지 화면에 들어와야 한다
+    const top = gift.opened ? Box.TALLEST : Box.TOP, clear = (z) => (midY - 8 / z) / (-top * u);
     if (panel && innerWidth > innerHeight) {
       // 넓은 화면: 상자와 카드를 나란히 붙여 한 묶음으로 가운데 놓고, 장면을 통째로 키운다
       const GAP = 48, card = panel.offsetWidth, half = Box.HALF * u;
       boxScale = .92;
-      zoom = Math.min(1.2, (innerWidth - 32 - GAP - card) / 2 / (half * boxScale), (innerHeight - 24) / ((Box.BOTTOM - Box.TOP) * boxScale * u));
+      zoom = Math.min(1.2, (innerWidth - 32 - GAP - card) / 2 / (half * boxScale), (innerHeight - 24) / ((Box.BOTTOM - top) * boxScale * u));
       if (zoom < 1) { boxScale *= zoom; zoom = 1; }
+      boxScale = Math.min(boxScale, clear(zoom));
       const reach = half * boxScale * zoom, side = (innerWidth - reach * 2 - GAP - card) / 2;
       panel.style.right = side + 'px';
       x = Math.min(0, Math.max(innerWidth - (innerWidth + MARGIN) * zoom, side + reach - midX * zoom));
       y = Math.min(0, Math.max(innerHeight * (1 - zoom), innerHeight - 12 - (midY + Box.BOTTOM * boxScale * u) * zoom));
     } else if (panel) {
       panel.style.right = '';
-      const freeH = panel.getBoundingClientRect().top - 24;
-      boxScale = Math.min(.84, innerWidth / (1110 * u), freeH / ((Box.BOTTOM - Box.TOP + 50) * u));
-      y = Math.max(-MARGIN, Math.min(0, 12 + freeH / 2 - (Box.TOP + Box.BOTTOM) / 2 * boxScale * u - midY));
+      // 포장하는 동안에는 카드가 아직 없으니 화면 전체를 쓴다
+      const freeH = (panel.id === 'pack' && gift.opened ? innerHeight : panel.offsetTop) - 24;
+      boxScale = Math.min(.84, innerWidth / (1110 * u), freeH / ((Box.BOTTOM - top + 50) * u), clear(1));
+      y = Math.max(-MARGIN, Math.min(0, 12 + freeH / 2 - (top + Box.BOTTOM) / 2 * boxScale * u - midY));
     }
     back.style.transformOrigin = `${-parseFloat(back.style.left)}px ${-parseFloat(back.style.top)}px`;
     back.style.transform = `translate(${x}px, ${y}px) scale(${zoom})`;
     // 화면이 밀려 창문이 잘릴 자리라면 차라리 걷어 둔다
     const left = decor.left * zoom + x, whole = decor.top * zoom + y >= 4 && left >= 4 && left + decor.w * zoom <= innerWidth - 4;
-    $('#decor').style.opacity = whole ? '' : 0;
+    // 열린 뚜껑 뒤로 창문이 조각조각 보이지 않게 한다
+    const reach = Box.HALF * boxScale * u * zoom, lidX = midX * zoom + x, covered = panel && gift.opened && left < lidX + reach && left + decor.w * zoom > lidX - reach;
+    $('#decor').style.opacity = whole && !covered ? '' : 0;
     $('#prop').style.transformOrigin = `${world.cx * world.px}px ${world.cy * world.px}px`;
     if (playing) return;
     paintProp((ctx) => screen !== 'kitchen' && Box.draw(ctx, world.cx, world.cy, packed()));
@@ -159,19 +165,24 @@
   /** 도넛이 떠오르고, 상자가 들어오고, 뚜껑과 리본이 차례로 닫힌다 */
   async function packUp() {
     if (playing || screen !== 'kitchen') return;
-    Object.assign(gift, { sprite: board.sprite(), opened: false, ribbon: document.querySelector('.ribbon[aria-pressed=true]').dataset.ribbon });
+    Object.assign(gift, { sprite: board.sprite(), opened: true, ribbon: document.querySelector('.ribbon[aria-pressed=true]').dataset.ribbon });
     show('pack');
     checkLink();
     $('#pack').classList.add('waiting');
+    arrange();
+    const from = boxScale;
     await play(3, (ctx, t) => {
+      // 뚜껑이 닫히기 시작하면 카드가 들어올 자리로 옮긴다
+      if (t >= 1.55 && gift.opened) { gift.opened = false; arrange(); }
+      const scale = from + (boxScale - from) * ease(span(t, 1.55, 2.2));
       const lift = ease(span(t, 0, .4)) * (1 - Math.pow(span(t, 1, 1.28), 2));
       const into = 1 - Math.pow(1 - span(t, .5, 1), 3);
       const fit = ease(span(t, .1, .9)), squash = span(t, 1.28, 1.6);
       Box.draw(ctx, world.cx, world.cy, {
-        box: into > 0, scale: boxScale, x: (1 - into) * (world.w - world.cx + 160) * Donut.PX,
+        box: into > 0, scale, x: (1 - into) * (world.w - world.cx + 160) * Donut.PX,
         sprite: gift.sprite, over: lift > .25,
-        donut: { y: -240 * lift + Box.SEAT * boxScale * fit, scale: 1 + (boxScale * Box.INNER - 1) * fit, squash: Math.sin(squash * Math.PI * 2) * .07 * (1 - squash) },
-        lid: t < 1.55 ? null : Math.pow(1 - span(t, 1.55, 1.95), 2), band: ease(span(t, 2, 2.4)), bow: t > 2.35 ? spring(span(t, 2.35, 3)) : 0, ribbon: gift.ribbon,
+        donut: { y: -240 * lift + Box.SEAT * scale * fit, scale: 1 + (scale * Box.INNER - 1) * fit, squash: Math.sin(squash * Math.PI * 2) * .07 * (1 - squash) },
+        lid: 1 - Math.pow(span(t, 1.55, 2.05), 1.6), band: ease(span(t, 2.1, 2.45)), bow: t > 2.4 ? spring(span(t, 2.4, 3)) : 0, ribbon: gift.ribbon,
       });
     });
     $('#pack').classList.remove('waiting');
@@ -298,7 +309,7 @@
         box: true, scale, x: 0, sprite: gift.sprite,
         donut: { y: Box.SEAT * scale - 100 * Math.sin(hop * Math.PI), scale: scale * Box.INNER * (1 + .07 * Math.sin(hop * Math.PI)), squash: Math.sin(land * Math.PI * 2) * .06 * (1 - land) },
         over: hop > .12 && hop < .88,
-        lid: Math.pow(span(t, .8, 1.35), 2), bow: 1 - ease(span(t, .1, .45)), band: 1 - ease(span(t, .4, .8)), ribbon: gift.ribbon,
+        lid: 1 - Math.pow(1 - span(t, .8, 1.4), 2.4), bow: 1 - ease(span(t, .1, .45)), band: 1 - ease(span(t, .4, .8)), ribbon: gift.ribbon,
       });
     });
     arrange();
