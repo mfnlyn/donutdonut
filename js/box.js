@@ -23,7 +23,7 @@
     ctx.fill();
   }
   function shadow(ctx, w, d, y, alpha) {
-    for (let i = 5; i >= 0; i--) rect(ctx, -w + 14 - i * 9, -d + y - i * 8, w * 2 + i * 18, d * 2 + i * 16, 40 + i * 8, `rgba(206,92,132,${alpha / 6})`);
+    for (let i = 5; i >= 0; i--) rect(ctx, -w + 14 - i * 9, -d + y - i * 8, w * 2 + i * 18, d * 2 + i * 16, 40 + i * 8, `rgba(120,84,54,${alpha / 6})`);
   }
 
   function drawInside(ctx) {

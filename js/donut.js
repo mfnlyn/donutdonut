@@ -117,7 +117,7 @@
     };
   }
 
-  const SHADOW = [186, 104, 120];
+  const SHADOW = [134, 98, 72];
   let cache;
   /** data: 도넛 RGBA, mask: 그릴 수 있는 픽셀, lit: 픽셀별 밝기(초코에도 적용) */
   function donut() {
