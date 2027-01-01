@@ -5,6 +5,7 @@
   'use strict';
   const UNIT = 1000, C = 500, RES = 216, PX = UNIT / RES;
   const TAU = Math.PI * 2;
+  const PERSPECTIVE = .00026;         // 화면 아래로 1만큼 내려올 때 넓어지는 비율. 상자, 매트, 레이스가 함께 쓴다
 
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   const mix = (a, b, t) => a + (b - a) * t;
@@ -168,7 +169,7 @@
   }
 
   window.Donut = {
-    UNIT, RES, PX, COS, SIN, clamp, mix, mix3, ramp, smooth, hash, noise, dab, facing,
+    UNIT, RES, PX, COS, SIN, PERSPECTIVE, clamp, mix, mix3, ramp, smooth, hash, noise, dab, facing,
     makeCanvas, pixels, present, enlarge, donut,
   };
 })();

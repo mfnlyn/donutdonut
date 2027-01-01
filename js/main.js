@@ -65,7 +65,7 @@
   /* ---------- 화면 전환 ---------- */
   let screen = 'kitchen', boxScale = .8;
   const gift = { ribbon: 'berry', sprite: null, opened: false };
-  const packed = () => ({ box: true, scale: boxScale, x: 0, sprite: gift.sprite, donut: { y: -26, scale: boxScale * Box.INNER }, lid: gift.opened ? 1 : 0, band: 1, bow: 1, ribbon: gift.ribbon });
+  const packed = () => ({ box: true, scale: boxScale, x: 0, sprite: gift.sprite, donut: { y: Box.SEAT * boxScale, scale: boxScale * Box.INNER }, lid: gift.opened ? 1 : 0, band: 1, bow: 1, ribbon: gift.ribbon });
 
   /** 현재 화면에 맞춰 배경 위치와 소품을 다시 놓는다 */
   function arrange() {
@@ -74,10 +74,10 @@
     if (panel) {
       const p = panel.getBoundingClientRect(), u = world.px / Donut.PX, wide = innerWidth > innerHeight;
       const freeW = wide ? p.left - 12 : innerWidth, freeH = wide ? innerHeight - 24 : p.top - 24;
-      boxScale = Math.min(.84, freeW / (1110 * u), freeH / (1010 * u));
+      boxScale = Math.min(.84, freeW / (1110 * u), freeH / ((Box.BOTTOM - Box.TOP + 50) * u));
       const r = view.getBoundingClientRect();
       x = wide ? freeW / 2 - (r.left + r.width / 2) : 0;
-      y = 12 + freeH / 2 + 62 * boxScale * u - (r.top + r.height / 2);
+      y = 12 + freeH / 2 - (Box.TOP + Box.BOTTOM) / 2 * boxScale * u - (r.top + r.height / 2);
       x = Math.max(-MARGIN, Math.min(0, x));
       y = Math.max(wide ? 0 : -MARGIN, Math.min(0, y));
     }
@@ -134,7 +134,7 @@
       Box.draw(ctx, world.cx, world.cy, {
         box: into > 0, scale: boxScale, x: (1 - into) * (world.w - world.cx + 160) * Donut.PX,
         sprite: gift.sprite, over: lift > .25,
-        donut: { y: -210 * lift - 26 * fit, scale: 1 + (boxScale * Box.INNER - 1) * fit, squash: Math.sin(squash * Math.PI * 2) * .07 * (1 - squash) },
+        donut: { y: -240 * lift + Box.SEAT * boxScale * fit, scale: 1 + (boxScale * Box.INNER - 1) * fit, squash: Math.sin(squash * Math.PI * 2) * .07 * (1 - squash) },
         lid: t < 1.55 ? null : Math.pow(1 - span(t, 1.55, 1.95), 2), band: ease(span(t, 2, 2.4)), bow: t > 2.35 ? spring(span(t, 2.35, 3)) : 0, ribbon: gift.ribbon,
       });
     });
@@ -260,7 +260,7 @@
       const scale = from + (boxScale - from) * ease(span(t, 0, .7)), hop = span(t, 1.35, 1.85), land = span(t, 1.85, 2.3);
       Box.draw(ctx, world.cx, world.cy, {
         box: true, scale, x: 0, sprite: gift.sprite,
-        donut: { y: -26 - 90 * Math.sin(hop * Math.PI), scale: scale * Box.INNER * (1 + .07 * Math.sin(hop * Math.PI)), squash: Math.sin(land * Math.PI * 2) * .06 * (1 - land) },
+        donut: { y: Box.SEAT * scale - 100 * Math.sin(hop * Math.PI), scale: scale * Box.INNER * (1 + .07 * Math.sin(hop * Math.PI)), squash: Math.sin(land * Math.PI * 2) * .06 * (1 - land) },
         over: hop > .12 && hop < .88,
         lid: Math.pow(span(t, .8, 1.35), 2), bow: 1 - ease(span(t, .1, .45)), band: 1 - ease(span(t, .4, .8)), ribbon: gift.ribbon,
       });

@@ -2,7 +2,7 @@
 // 좌표는 도넛 중심이 (0, 0)인 UNIT 단위이고, 도넛과 같은 각도로 내려다본다.
 (function () {
   'use strict';
-  const { RES, PX, COS, mix3, smooth, noise, pixels } = Donut;
+  const { RES, PX, COS, PERSPECTIVE, mix3, smooth, noise, pixels } = Donut;
   const WALL = -575;                  // 벽과 테이블이 만나는 높이
   const TAU = Math.PI * 2;
 
@@ -47,7 +47,7 @@
   }
   function tableColor(sx, sy) {
     // 앞쪽이 넓어 보이는 가벼운 원근
-    const x = sx / (1 + sy * .0002), y = sy / COS;
+    const x = sx / (1 + sy * PERSPECTIVE), y = sy / COS;
     const plank = ((y / 190) % 1 + 1) % 1;
     let c = mix3([240, 219, 185], [248, 231, 202], smooth(0, .5, plank) * (1 - smooth(.6, 1, plank)) + (noise(x / 260, y / 18) - .5) * .4);
     if (plank < .03) c = [226, 201, 164];
