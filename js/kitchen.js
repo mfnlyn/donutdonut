@@ -23,61 +23,82 @@
 
   /* ---------- 테이블, 매트, 도일리 ---------- */
   const MAT_X = 548, MAT_TOP = -545, MAT_BOTTOM = 640, LACE = 548, LOBES = 30;
+  /** 도일리 꽃잎 한 칸(a: 0~1)의 반지름 r 지점에 실이 있으면 1, 뚫렸으면 0 */
+  function petal(a, r) {
+    const f = a - .5, unit = TAU * r / LOBES;
+    if (r > LACE - 40 + Math.sqrt(Math.max(0, 1 - Math.pow(f * 1.9, 2))) * 40) return 0;
+    const hole = (cr, rx, ry, shift = 0) => Math.pow(((a + shift) % 1 - .5) * unit / rx, 2) + Math.pow((r - cr) / ry, 2) < 1;
+    if (hole(LACE - 30, 21, 13) || hole(LACE - 62, 10, 11, .5) || hole(LACE - 88, 17, 15)) return 0;
+    return r > 385 && r < 430 && Math.abs(f * unit) < 13 ? 0 : 1;
+  }
+  // 꽃잎은 30번 되풀이되므로 한 칸만 미리 계산해 둔다
+  const FINE = 128, petals = new Uint8Array(FINE * (LACE + 1));
+  for (let r = 0; r <= LACE; r++) for (let i = 0; i < FINE; i++) petals[r * FINE + i] = petal((i + .5) / FINE, r);
   /** 도일리의 실이 있는 곳이면 1, 뚫린 곳이면 0 */
   function lace(x, y) {
-    const r = Math.hypot(x, y), a = Math.atan2(y, x) / TAU * LOBES, f = ((a % 1) + 1) % 1 - .5;
-    const arc = f * TAU * r / LOBES;       // 꽃잎 한 칸 안에서의 가로 거리
-    const edge = LACE - 40 + Math.sqrt(Math.max(0, 1 - Math.pow(f * 1.9, 2))) * 40;
-    if (r > edge) return 0;
-    const hole = (cr, rx, ry, shift = 0) => {
-      const g = ((a + shift) % 1 + 1) % 1 - .5;
-      return Math.pow(g * TAU * r / LOBES / rx, 2) + Math.pow((r - cr) / ry, 2) < 1;
-    };
-    if (hole(LACE - 30, 21, 13)) return 0;
-    if (hole(LACE - 62, 10, 11, .5)) return 0;
-    if (hole(LACE - 88, 17, 15)) return 0;
-    if (r > 385 && r < 430 && Math.abs(arc) < 13) return 0;
-    // 도넛 구멍으로 보이는 가운데 꽃무늬
-    if (r < 150) {
-      const p = Math.cos(Math.atan2(y, x) * 8);
-      if (r > 34 && r < 84 && p > .35 + Math.abs(r - 60) / 60) return 0;
-      if (r > 98 && r < 116 && Math.cos(Math.atan2(y, x) * 20) > .1) return 0;
+    const r = Math.sqrt(x * x + y * y);
+    if (r >= LACE) return 0;
+    if (r > 150) {
+      if (r < 384) return 1;
+      const a = Math.atan2(y, x) / TAU * LOBES;
+      return petals[Math.round(r) * FINE + Math.min(FINE - 1, Math.floor((a - Math.floor(a)) * FINE))];
     }
-    return 1;
+    // 도넛 구멍으로 보이는 가운데 꽃무늬
+    const t = Math.atan2(y, x);
+    if (r > 34 && r < 84 && Math.cos(t * 8) > .35 + Math.abs(r - 60) / 60) return 0;
+    return r > 98 && r < 116 && Math.cos(t * 20) > .1 ? 0 : 1;
   }
-  function tableColor(sx, sy) {
-    // 앞쪽이 넓어 보이는 가벼운 원근
-    const x = sx / (1 + sy * PERSPECTIVE), y = sy / COS;
+  const edgeOf = (x, y) => Math.min(MAT_X - Math.abs(x), y - MAT_TOP, MAT_BOTTOM - y);
+  function woodColor(x, y, mat) {
     const plank = ((y / 190) % 1 + 1) % 1;
     let c = mix3([240, 219, 185], [248, 231, 202], smooth(0, .5, plank) * (1 - smooth(.6, 1, plank)) + (noise(x / 260, y / 18) - .5) * .4);
     if (plank < .03) c = [226, 201, 164];
-
-    const mat = Math.min(MAT_X - Math.abs(x), y - MAT_TOP, MAT_BOTTOM - y);
-    if (mat > -34) c = mix3(c, [176, 138, 98], .34 * (1 - smooth(-34, 2, -mat - 4)) * (mat < 0 ? 1 : 0) + .2 * smooth(-34, 0, mat) * (mat < 0 ? 1 : 0));
-    if (mat > 0) {
-      // 줄 경계를 한 픽셀 폭으로 풀어 계단이 거칠지 않게 한다
-      const T = 52, band = (v) => { const q = ((v / T) % 2 + 2) % 2; return smooth(-.05, .05, q < 1 ? Math.min(q, 1 - q) : -Math.min(q - 1, 2 - q)); };
-      const gx = band(x), gy = band(y);
-      c = mix3(mix3([253, 254, 249], [216, 238, 226], gx), mix3([216, 238, 226], [172, 215, 196], gx), gy);
-      if (mat < 30) {
-        c = mix3([226, 240, 232], [253, 254, 250], smooth(0, 15, mat));
-        const along = Math.abs(MAT_X - Math.abs(x) - mat) < 1e-6 ? y : x;
-        if (mat > 15 && mat < 22 && ((along / 26) % 1 + 1) % 1 < .6) c = [156, 204, 183];
-      }
-    }
-    if (lace(x - 7, y - 13) && !lace(x, y)) c = mix3(c, [96, 142, 122], .28);
+    // 매트 둘레의 옅은 그림자
+    return mat > -34 ? mix3(c, [176, 138, 98], .34 * (1 - smooth(-34, 2, -mat - 4)) + .2 * smooth(-34, 0, mat)) : c;
+  }
+  const T = 52, PALE = [253, 254, 249], LIGHT = [216, 238, 226], DEEP = [172, 215, 196], HEM = [226, 240, 232], THREAD = [156, 204, 183];
+  const WHITE = [255, 254, 252], FOLD = [226, 232, 224], STITCH = [234, 238, 230], UNDER = [96, 142, 122];
+  const odd = (v) => Math.floor(v / T) & 1;
+  function matColor(x, y, mat) {
     if (lace(x, y)) {
-      const r = Math.hypot(x, y);
-      c = [255, 254, 252];
+      const r = Math.sqrt(x * x + y * y);
+      if (Math.abs(r - LACE + 46) < 3 || Math.abs(r - LACE + 112) < 3) return STITCH;
       // 올이 꺾이는 가장자리에만 옅은 음영
-      if (!lace(x + 6, y + 8)) c = [226, 232, 224];
-      if (Math.abs(r - LACE + 46) < 3 || Math.abs(r - LACE + 112) < 3) c = [234, 238, 230];
+      return lace(x + 6, y + 8) ? WHITE : FOLD;
     }
-    // 가운데로 모이는 부드러운 조명
-    const glow = Math.hypot(sx + 90, sy + 90);
+    let c;
+    if (mat < 30) {
+      const along = MAT_X - Math.abs(x) === mat ? y : x;
+      c = mat > 15 && mat < 22 && ((along / 26) % 1 + 1) % 1 < .6 ? THREAD : mix3(HEM, PALE, smooth(0, 15, mat));
+    } else c = odd(x) ? odd(y) ? PALE : LIGHT : odd(y) ? LIGHT : DEEP;
+    return lace(x - 7, y - 13) ? mix3(c, UNDER, .28) : c;
+  }
+  function tableColor(sx, sy) {
+    // 앞쪽이 넓어 보이는 가벼운 원근
+    const x = sx / (1 + sy * PERSPECTIVE), y = sy / COS, mat = edgeOf(x, y);
+    return mat > 0 ? matColor(x, y, mat) : woodColor(x, y, mat);
+  }
+  /** 가운데로 모이는 부드러운 조명 */
+  function light(c, sx, sy) {
+    const glow = Math.sqrt((sx + 90) * (sx + 90) + (sy + 90) * (sy + 90));
     c = mix3(c, [255, 255, 250], .2 * (1 - smooth(200, 900, glow)));
     c = mix3(c, [222, 190, 146], .3 * smooth(700, 1700, glow));
     return mix3(c, [186, 150, 108], .4 * (1 - smooth(0, 42, sy - WALL)));
+  }
+
+  /** 한 픽셀을 3×3으로 나눠 평균 낸다. 네 귀퉁이가 같은 색이면 거기서 멈춘다 */
+  const CORNERS = [[-1, -1], [1, -1], [-1, 1], [1, 1]], REST = [[0, -1], [-1, 0], [0, 0], [1, 0], [0, 1]], STEP = PX / 3;
+  function soft(color, x, y) {
+    let r = 0, g = 0, b = 0, first = null, same = true;
+    const take = (at) => {
+      const c = color(x + at[0] * STEP, y + at[1] * STEP);
+      if (!first) first = c; else if (c !== first) same = false;
+      r += c[0]; g += c[1]; b += c[2];
+    };
+    CORNERS.forEach(take);
+    if (same) return first;
+    REST.forEach(take);
+    return [r / 9, g / 9, b / 9];
   }
 
   /* ---------- 창문과 선반 ---------- */
@@ -165,7 +186,9 @@
   function scene(w, h, cx, cy) {
     const canvas = pixels(w, h, (i, j) => {
       const x = (i + .5 - cx) * PX, y = (j + .5 - cy) * PX;
-      return y < WALL ? wallColor(x, y) : tableColor(x, y);
+      if (y < WALL) return wallColor(x, y);
+      const mat = Math.abs(x) < (MAT_X + 12) * (1 + y * PERSPECTIVE) && y > MAT_TOP * COS - 12 && y < MAT_BOTTOM * COS + 12;
+      return light(mat ? soft(tableColor, x, y) : tableColor(x, y), x, y);
     });
     const ctx = canvas.getContext('2d'), line = Math.max(0, Math.round(cy + WALL / PX));
     ctx.save();
