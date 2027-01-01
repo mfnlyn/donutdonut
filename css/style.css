@@ -69,7 +69,9 @@ body:not([data-screen=kitchen]) .app { visibility: hidden; }
   transition: transform .45s cubic-bezier(.2, 1.2, .4, 1), opacity .25s;
 }
 .panel.waiting { opacity: 0; pointer-events: none; transform: translate(-50%, 40px); }
-.row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.row { display: grid; grid-template-columns: auto auto 1fr; gap: 9px; }
+.row .btn[data-face=main] { min-height: 52px; font-size: 20px; }
+.hint { margin: 0; font-size: 15px; line-height: 1.35; color: #a3513d; }
 .ribbons { display: flex; align-items: center; gap: 12px; }
 .ribbons span { margin-right: auto; }
 .ribbon { width: 46px; height: 46px; border-radius: 50%; border: 5px solid #fbf5e7; box-shadow: 0 0 0 2px #dccbb0; transition: transform .3s var(--spring); }

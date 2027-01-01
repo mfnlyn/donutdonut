@@ -45,6 +45,26 @@
     }
   }
 
+  /** 드문드문 남은 점들을 지나는 매끈한 곡선(centripetal Catmull–Rom)을 찍는다 */
+  function stampThrough(f, pts, radius) {
+    if (pts.length === 1) { stamp(f, pts[0], pts[0], radius); return; }
+    const beyond = (a, b) => ({ x: a.x * 2 - b.x, y: a.y * 2 - b.y });
+    for (let i = 0; i < pts.length - 1; i++) {
+      const b = pts[i], c = pts[i + 1], a = pts[i - 1] || beyond(b, c), d = pts[i + 2] || beyond(c, b);
+      const gap = (p, q) => Math.max(Math.sqrt(Math.hypot(q.x - p.x, q.y - p.y)), .01);
+      const t1 = gap(a, b), t2 = t1 + gap(b, c), t3 = t2 + gap(c, d), n = clamp(Math.ceil(Math.hypot(c.x - b.x, c.y - b.y) / 2), 1, 60);
+      const between = (p, q, tp, tq, t) => ({ x: (p.x * (tq - t) + q.x * (t - tp)) / (tq - tp), y: (p.y * (tq - t) + q.y * (t - tp)) / (tq - tp) });
+      let last = b;
+      for (let k = 1; k <= n; k++) {
+        const t = t1 + (t2 - t1) * k / n;
+        const ab = between(a, b, 0, t1, t), bc = between(b, c, t1, t2, t), cd = between(c, d, t2, t3, t);
+        const p = k === n ? c : between(between(ab, bc, 0, t2, t), between(bc, cd, t1, t3, t), t1, t2, t);
+        stamp(f, last, p, radius);
+        last = p;
+      }
+    }
+  }
+
   /** 둥근 튜브로 빛을 계산해 data에 초코를 얹는다. 칠한 픽셀 수를 돌려준다. */
   function composite(data, f, color, radius) {
     const { mask, lit } = Donut.donut(), colors = COLORS[color];
@@ -72,6 +92,24 @@
     return painted;
   }
 
+  const radiusOf = (size) => SIZES[size] / 2 * RES / UNIT;
+  function toCanvas(data) {
+    const c = Donut.makeCanvas(RES, RES);
+    c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(data), RES, RES), 0, 0);
+    return c;
+  }
+  /** 링크에서 꺼낸 획들로 도넛을 그린다 */
+  function render(strokes) {
+    const data = new Uint8ClampedArray(Donut.donut().data), f = makeField();
+    for (const { color, size, points } of strokes) {
+      f.d.fill(FAR);
+      f.x0 = f.y0 = RES; f.x1 = f.y1 = -1;
+      stampThrough(f, points, radiusOf(size));
+      composite(data, f, color, radiusOf(size));
+    }
+    return toCanvas(data);
+  }
+
   function createBoard(view, onChange) {
     const ctx = view.getContext('2d');
     const low = Donut.makeCanvas(RES, RES), lctx = low.getContext('2d'), frameImage = lctx.createImageData(RES, RES);
@@ -79,7 +117,7 @@
     const pen = { color: 'dark', size: 'm' };
     const preview = makeField();
     // history: 획마다 덮인 영역의 이전 픽셀을 보관해 그대로 되돌린다
-    let history = [], count = 0;
+    let history = [], strokes = [];
     let current = null, pointerId = null, frame = 0;
 
     /** 확정된 곡선에 마지막 꼬리를 이은 필드 */
@@ -123,7 +161,7 @@
       e.preventDefault();
       pointerId = e.pointerId;
       view.setPointerCapture(pointerId);
-      current = { color: pen.color, radius: SIZES[pen.size] / 2 * RES / UNIT, points: [toPixel(e)], field: makeField() };
+      current = { color: pen.color, size: pen.size, radius: radiusOf(pen.size), points: [toPixel(e)], field: makeField() };
       schedule();
     });
     view.addEventListener('pointermove', (e) => {
@@ -135,13 +173,13 @@
     function finish(e) {
       if (!current || e.pointerId !== pointerId) return;
       if (e.type === 'pointerup') extend(toPixel(e), 1);
-      const { color, radius } = current, f = withTail(current);
+      const { color, size, radius, points } = current, f = withTail(current);
       current = pointerId = null;
       const before = snapshot(f.x0, f.y0, Math.min(f.x1 + SHADOW_X, RES - 1), Math.min(f.y1 + SHADOW_Y, RES - 1));
       // 도넛에 한 번도 닿지 않은 획은 기록에 남기지 않는다
       if (composite(done, f, color, radius)) {
-        history.push({ before, count });
-        count++;
+        history.push({ before, strokes });
+        strokes = strokes.concat({ color, size, points });
       } else restore(before);
       schedule();
       onChange();
@@ -157,31 +195,28 @@
     return {
       pen,
       get canUndo() { return history.length > 0; },
-      get isEmpty() { return count === 0; },
+      get isEmpty() { return strokes.length === 0; },
       undo() {
         if (current || !history.length) return;
         const last = history.pop();
         restore(last.before);
-        count = last.count;
+        strokes = last.strokes;
         schedule();
         onChange();
       },
       clear() {
-        if (current || !count) return;
-        history.push({ before: snapshot(0, 0, RES - 1, RES - 1), count });
+        if (current || !strokes.length) return;
+        history.push({ before: snapshot(0, 0, RES - 1, RES - 1), strokes });
         done.set(Donut.donut().data);
-        count = 0;
+        strokes = [];
         schedule();
         onChange();
       },
       /** 지금 그림이 올라간 도넛의 저해상도 원본 */
-      sprite() {
-        const c = Donut.makeCanvas(RES, RES);
-        c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(done), RES, RES), 0, 0);
-        return c;
-      },
+      sprite: () => toCanvas(done),
+      get strokes() { return strokes; },
     };
   }
 
-  window.Draw = { createBoard, COLORS };
+  window.Draw = { createBoard, render, radius: radiusOf, COLORS };
 })();

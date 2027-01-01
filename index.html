@@ -58,9 +58,11 @@
     <input id="from" type="text" enterkeyhint="next" placeholder="이름"></label>
   <label class="field"><span>한마디</span><output id="note-count"></output>
     <textarea id="note" rows="2" enterkeyhint="done" placeholder="맛있게 먹어!"></textarea></label>
+  <p class="hint" id="hint" role="status" hidden></p>
   <div class="row">
-    <button class="btn quiet" id="back" type="button">다시 꾸미기</button>
-    <button class="btn quiet" id="save-pack" type="button">사진 저장</button>
+    <button class="btn quiet" id="back" type="button" aria-label="다시 꾸미기">뒤로</button>
+    <button class="btn quiet" id="save-pack" type="button" aria-label="사진 저장">사진</button>
+    <button class="btn" data-face="main" id="send" type="button">선물 보내기</button>
   </div>
 </form>
 <div class="toast" id="toast" role="status"></div>

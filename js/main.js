@@ -125,6 +125,7 @@
     if (playing || screen !== 'kitchen') return;
     gift.sprite = board.sprite();
     show('pack');
+    checkLink();
     $('#pack').classList.add('waiting');
     await play(3, (ctx, t) => {
       const lift = ease(span(t, 0, .4)) * (1 - Math.pow(span(t, 1, 1.28), 2));
@@ -173,7 +174,7 @@
   $('#back').addEventListener('click', () => show('kitchen'));
 
   /* ---------- 이름과 한마디 ---------- */
-  const LIMITS = { from: 12, note: 50 };
+  const { LIMITS } = Gift;
   for (const id of ['from', 'note']) {
     const field = $('#' + id), count = $('#' + id + '-count');
     const update = (e) => {
@@ -181,6 +182,7 @@
       // 한글 조합 중에는 건드리지 않고, 조합이 끝났을 때 넘친 글자를 자른다
       if (letters.length > LIMITS[id] && !(e && e.isComposing)) field.value = letters.slice(0, LIMITS[id]).join('');
       count.textContent = Math.min(letters.length, LIMITS[id]) + '/' + LIMITS[id];
+      if (e) checkLink();
     };
     field.addEventListener('input', update);
     field.addEventListener('compositionend', update);
@@ -188,6 +190,48 @@
     update();
   }
   $('#pack').addEventListener('submit', (e) => e.preventDefault());
+
+  /* ---------- 선물 링크 ---------- */
+  const HINTS = {
+    local: '지금은 내 컴퓨터에서만 열리는 링크예요. 인터넷에 올린 주소에서 보내 주세요.',
+    long: '그림이 복잡해서 링크가 길어요. 일부 앱에서는 잘릴 수 있어요.',
+    over: '그림이 너무 복잡해서 링크에 다 담을 수 없어요. 선을 줄이거나 사진으로 저장해 주세요.',
+  };
+  const makeLink = () => Gift.link({ strokes: board.strokes, ribbon: gift.ribbon, from: $('#from').value, note: $('#note').value }, location.href.split('#')[0]);
+  /** 길이를 미리 재서 보내기 전에 알려 준다 */
+  function checkLink() {
+    if (screen !== 'pack') return;
+    const { state } = makeLink(), hint = HINTS[state] || (location.protocol === 'file:' ? HINTS.local : '');
+    $('#send').disabled = state === 'over';
+    if (hint === $('#hint').textContent) return;
+    $('#hint').textContent = hint;
+    $('#hint').hidden = !hint;
+    arrange();
+  }
+  $('#send').addEventListener('click', async () => {
+    const { url, state } = makeLink();
+    if (busy || state === 'over') return;
+    busy = true;
+    try {
+      if (navigator.share) {
+        try { await navigator.share({ title: '도넛 선물', text: '도넛이 도착했어요! 상자를 열어 보세요.', url }); return; }
+        catch (err) { if (err.name === 'AbortError') return; }
+      }
+      if (await copy(url)) toast('선물 링크를 복사했어요. 붙여넣어 보내 주세요');
+      else prompt('아래 링크를 복사해서 보내 주세요', url);
+    } finally { busy = false; }
+  });
+  async function copy(text) {
+    try { await navigator.clipboard.writeText(text); return true; } catch (err) { /* 아래 옛 방식으로 */ }
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.style.cssText = 'position:fixed;top:0;opacity:0';
+    document.body.append(area);
+    area.select();
+    const ok = document.execCommand('copy');
+    area.remove();
+    return ok;
+  }
 
   document.querySelectorAll('.pen').forEach((b) => b.append(Ui.bag(Draw.COLORS[b.dataset.color])));
   pickOne('.pen', (d) => { board.pen.color = d.color; });
