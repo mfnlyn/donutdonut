@@ -1,7 +1,5 @@
 :root {
-  --cocoa: #6b4634;
-  --face: #fff3da;
-  --edge: #dcbf94;
+  --cocoa: #6a3038;
   --spring: cubic-bezier(.3, 1.9, .5, 1);
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -9,13 +7,15 @@ html, body { height: 100%; margin: 0; }
 body {
   overflow: hidden;
   overscroll-behavior: none;
-  background-color: #eef0d2;
+  background-color: #fbc4c4;
   color: var(--cocoa);
-  font: 700 15px/1.2 ui-rounded, "SF Pro Rounded", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+  font: 800 15px/1.2 ui-rounded, "SF Pro Rounded", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
   -webkit-user-select: none; user-select: none;
   -webkit-touch-callout: none;
 }
+#cloth { position: fixed; left: 0; top: 0; }
 .app {
+  position: relative;
   height: 100vh; height: 100dvh;
   display: grid;
   grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
@@ -31,53 +31,47 @@ body {
 .tools { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
 .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 
-/* 말랑한 장난감 버튼: 두께(아래 그림자)가 눌리면서 줄고 옆으로 퍼진다 */
+/* 말랑한 장난감 버튼: 그림은 main.js가 깔고, 누르면 납작하게 퍼진다 */
 button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; touch-action: manipulation; }
 .toy {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  min-height: 46px; padding: 0 16px;
-  border-radius: 20px;
-  background: var(--face);
-  box-shadow: 0 6px 0 var(--edge), 0 9px 8px rgba(120, 90, 50, .16), inset 0 3px 0 rgba(255, 255, 255, .45);
-  transition: transform .32s var(--spring), box-shadow .18s ease-out;
+  min-height: 52px; padding: 0 17px 5px;
+  background: center / 100% 100% no-repeat;
+  filter: drop-shadow(0 4px 3px rgba(110, 50, 100, .3));
+  transition: transform .32s var(--spring), filter .18s ease-out;
+  transform-origin: 50% 100%;
+  text-shadow: 0 1px 0 rgba(255, 250, 230, .7);
   white-space: nowrap;
 }
 .toy:active:not(:disabled) {
-  transform: translateY(5px) scale(1.05, .9);
-  box-shadow: 0 1px 0 var(--edge), 0 2px 3px rgba(120, 90, 50, .16), inset 0 3px 0 rgba(255, 255, 255, .25);
+  transform: translateY(2px) scale(1.06, .84);
+  filter: drop-shadow(0 1px 1px rgba(110, 50, 100, .3));
   transition-duration: .07s;
 }
-.toy:disabled { color: #b69f86; cursor: default; }
-.toy svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-.toy-butter { --face: #ffe9ae; --edge: #e0bd74; }
-.toy-mint { --face: #c3e5cd; --edge: #8fc0a0; }
-.toy-coral { --face: #ffc4b3; --edge: #e29682; }
-.actions .toy { min-height: 54px; font-size: 17px; }
+.toy:disabled { color: rgba(106, 48, 56, .45); cursor: default; }
+.toy svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
+.actions .toy { min-height: 60px; font-size: 18px; }
 button:focus-visible { outline: 3px solid var(--cocoa); outline-offset: 3px; }
 
 .sizes { display: flex; gap: 8px; }
-.size { width: 48px; height: 48px; padding: 0; }
-.size i { display: block; border-radius: 50%; background: #b89a7c; }
+.size { width: 48px; height: 52px; padding: 0 0 5px; }
+.size i { display: block; border-radius: 50%; background: #c98f86; }
 .size[data-size=s] i { width: 9px; height: 9px; }
 .size[data-size=m] i { width: 16px; height: 16px; }
 .size[data-size=l] i { width: 25px; height: 25px; }
-.size[aria-pressed=true] { --face: #ffd59a; --edge: #d99f5c; }
 .size[aria-pressed=true] i { background: var(--cocoa); }
 
 .pens { display: flex; gap: 4px; }
 .pen { width: 48px; height: 76px; transition: transform .35s var(--spring); transform-origin: 50% 100%; transform: translateY(10px) scale(.84); }
-.pen svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.pen canvas { display: block; width: 48px; height: 84px; margin: -8px auto 0; filter: drop-shadow(0 4px 3px rgba(110, 50, 100, .3)); }
 .pen[aria-pressed=true] { transform: translateY(0) scale(1.06); }
 .pen:active { transform: translateY(8px) scale(1.06, .82); transition-duration: .07s; }
-.pen[data-color=dark] { --ink: #7a4e3a; --side: #64402f; --lite: #9a6d55; --tip: #5d3a2b; }
-.pen[data-color=white] { --ink: #fff6e3; --side: #e2c79c; --lite: #fffdf6; --tip: #fffaf0; }
-.pen[data-color=berry] { --ink: #f4a0aa; --side: #dd808d; --lite: #ffc4c8; --tip: #ec8996; }
 
 .toast {
   position: fixed; left: 50%; top: max(76px, calc(env(safe-area-inset-top) + 64px));
   width: max-content; max-width: calc(100vw - 32px);
   padding: 13px 20px; border-radius: 20px;
-  background: #fff6e0; box-shadow: 0 5px 0 #dcbf94, 0 9px 10px rgba(120, 90, 50, .16);
+  background: #fff6e0; box-shadow: inset 0 -5px 6px rgba(226, 150, 140, .5), 0 5px 8px rgba(110, 50, 100, .28);
   text-align: center; pointer-events: none;
   opacity: 0; visibility: hidden; transform: translate(-50%, -14px) scale(.9);
   transition: transform .35s var(--spring), opacity .2s, visibility .2s;

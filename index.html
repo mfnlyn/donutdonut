@@ -3,19 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#eef0d2">
+<meta name="theme-color" content="#fbc4c4">
 <meta name="description" content="글레이즈드 도넛 위에 초코펜으로 그림을 그려요">
 <title>도넛도넛</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='10' fill='none' stroke='%23d9955a' stroke-width='11'/%3E%3Ccircle cx='16' cy='16' r='10' fill='none' stroke='%23f6d9a8' stroke-width='7'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
+<canvas id="cloth" aria-hidden="true"></canvas>
 <main class="app">
   <div class="top" role="group" aria-label="편집">
-    <button class="toy toy-butter" id="undo" type="button">
+    <button class="toy" data-toy="butter" id="undo" type="button">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 4.5 9.5 9 14M5 9.5h8.5a5 5 0 0 1 0 10H9"/></svg>되돌리기
     </button>
-    <button class="toy toy-butter" id="clear" type="button">
+    <button class="toy" data-toy="butter" id="clear" type="button">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13.5 4.5 6 6-8.5 8.5H7.5L4 15.5zM8.5 9.5l6 6M14 19.5h6"/></svg>전부 지우기
     </button>
   </div>
@@ -27,9 +28,9 @@
   <div class="dock">
     <div class="tools">
       <div class="pens" role="group" aria-label="초코펜 색">
-        <button class="pen" type="button" data-color="dark" aria-pressed="true" aria-label="다크 초코"><svg viewBox="0 0 48 84" aria-hidden="true"><use href="#pen-shape"/></svg></button>
-        <button class="pen" type="button" data-color="white" aria-pressed="false" aria-label="화이트 초코"><svg viewBox="0 0 48 84" aria-hidden="true"><use href="#pen-shape"/></svg></button>
-        <button class="pen" type="button" data-color="berry" aria-pressed="false" aria-label="딸기 초코"><svg viewBox="0 0 48 84" aria-hidden="true"><use href="#pen-shape"/></svg></button>
+        <button class="pen" type="button" data-color="dark" aria-pressed="true" aria-label="다크 초코"></button>
+        <button class="pen" type="button" data-color="white" aria-pressed="false" aria-label="화이트 초코"></button>
+        <button class="pen" type="button" data-color="berry" aria-pressed="false" aria-label="딸기 초코"></button>
       </div>
       <div class="sizes" role="group" aria-label="굵기">
         <button class="toy size" type="button" data-size="s" aria-pressed="false" aria-label="가늘게"><i></i></button>
@@ -38,27 +39,16 @@
       </div>
     </div>
     <div class="actions">
-      <button class="toy toy-mint" id="save" type="button">
+      <button class="toy" data-toy="mint" id="save" type="button">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10.5M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></svg>저장
       </button>
-      <button class="toy toy-coral" id="share" type="button">
+      <button class="toy" data-toy="coral" id="share" type="button">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4.5M7.5 8.5 12 4l4.5 4.5M7 12H5v7.5h14V12h-2"/></svg>공유
       </button>
     </div>
   </div>
 </main>
 <div class="toast" id="toast" role="status"></div>
-
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="pen-shape" viewBox="0 0 48 84">
-    <path fill="var(--tip)" d="M20.5 5.5q3.5-4 7 0L30 20H18z"/>
-    <path fill="#fff3da" d="M17 17h14l5 12H12z"/>
-    <path fill="#ecd3ab" d="M26 17h5l5 12h-8z"/>
-    <path fill="var(--ink)" d="M12 28h24q6 3 6 10v40q0 6-6 6H12q-6 0-6-6V38q0-7 6-10z"/>
-    <path fill="var(--side)" d="M31 28h5q6 3 6 10v40q0 6-6 6h-6q4-28 1-56z"/>
-    <path fill="var(--lite)" d="M13 34q3-2 4 1v17q-3 2-5 0V38q0-3 1-4z"/>
-  </symbol>
-</svg>
 
 <script src="js/donut.js"></script>
 <script src="js/draw.js"></script>

@@ -3,11 +3,7 @@
   const $ = (s) => document.querySelector(s);
   const view = $('#view'), stage = $('#stage'), undo = $('#undo'), clear = $('#clear');
 
-  document.body.style.backgroundImage = `url(${Donut.clothTile().toDataURL()})`;
-  document.body.style.backgroundSize = '88px';
-
-  // 해상도를 고정해 살짝 낮은 해상도 느낌을 내고, 화면 크기와 무관하게 만든다
-  view.width = view.height = 800;
+  view.width = view.height = 1080;
   const board = Draw.createBoard(view, refresh);
 
   function refresh() {
@@ -16,12 +12,47 @@
   }
   function fit() {
     const size = Math.floor(Math.min(stage.clientWidth, stage.clientHeight, 760));
+    if (size <= 0) return;
     view.style.width = view.style.height = size + 'px';
+    drawCloth(size / Donut.RES);
+    dressButtons();
   }
+  // 식탁보도 도넛과 같은 픽셀 크기로, 도넛 중심에 맞춰 깐다
+  let clothKey = '';
+  function drawCloth(px) {
+    const cloth = $('#cloth'), r = view.getBoundingClientRect();
+    const w = Math.ceil(innerWidth / px), h = Math.ceil(innerHeight / px);
+    const key = [w, h, px, r.left, r.top].join();
+    if (key === clothKey) return;
+    clothKey = key;
+    const src = Donut.cloth(w, h, (r.left + r.width / 2) / px, (r.top + r.height / 2) / px);
+    cloth.width = w * 3; cloth.height = h * 3;
+    cloth.style.width = w * px + 'px'; cloth.style.height = h * px + 'px';
+    Donut.present(cloth.getContext('2d'), src, cloth.width, cloth.height);
+  }
+
+  const TOYS = {
+    butter: [[214, 128, 92], [255, 208, 112], [255, 244, 190]],
+    mint: [[88, 150, 156], [150, 222, 190], [226, 252, 222]],
+    coral: [[204, 84, 120], [255, 156, 156], [255, 218, 204]],
+    cream: [[206, 138, 138], [252, 222, 184], [255, 248, 228]],
+  };
+  const dressed = {};
+  function dressButtons() {
+    document.querySelectorAll('.toy').forEach((b) => {
+      const name = b.getAttribute('aria-pressed') === 'true' ? 'butter' : b.dataset.toy || 'cream';
+      const key = [name, b.offsetWidth, b.offsetHeight].join();
+      dressed[key] = dressed[key] || `url(${Donut.pillow(b.offsetWidth, b.offsetHeight, TOYS[name]).toDataURL()})`;
+      b.style.backgroundImage = dressed[key];
+    });
+  }
+  document.querySelectorAll('.pen').forEach((b) => b.append(Donut.pen(Draw.COLORS[b.dataset.color])));
+
   function pickOne(selector, onPick) {
     const buttons = document.querySelectorAll(selector);
     buttons.forEach((b) => b.addEventListener('click', () => {
       buttons.forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
+      dressButtons();
       onPick(b.dataset);
     }));
   }
@@ -60,6 +91,7 @@
   $('#share').addEventListener('click', () => exportWith(Export.share));
 
   new ResizeObserver(fit).observe(stage);
+  addEventListener('resize', fit);
   fit();
   refresh();
 })();

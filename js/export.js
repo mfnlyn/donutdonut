@@ -1,15 +1,11 @@
 // PNG 만들기, 저장, 공유
 (function () {
   'use strict';
-  const SIZE = 1080, TILE = 240;
+  const SIZE = 1080;
 
   function toFile(board) {
-    const canvas = Donut.makeCanvas(SIZE, SIZE), ctx = canvas.getContext('2d');
-    ctx.imageSmoothingQuality = 'high';
-    for (let y = 0; y < SIZE; y += TILE) for (let x = 0; x < SIZE; x += TILE) {
-      ctx.drawImage(Donut.clothTile(), x, y, TILE, TILE);
-    }
-    ctx.drawImage(board.render(SIZE), 0, 0);
+    const canvas = Donut.makeCanvas(SIZE, SIZE);
+    Donut.present(canvas.getContext('2d'), board.render(), SIZE, SIZE);
     const d = new Date(), two = (n) => String(n).padStart(2, '0');
     const stamp = `${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}`;
     return new Promise((resolve, reject) => canvas.toBlob((blob) => {
