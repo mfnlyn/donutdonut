@@ -49,9 +49,10 @@
   }
   const edgeOf = (x, y) => Math.min(MAT_X - Math.abs(x), y - MAT_TOP, MAT_BOTTOM - y);
   function woodColor(x, y, mat) {
-    const plank = ((y / 190) % 1 + 1) % 1;
-    let c = mix3([240, 219, 185], [248, 231, 202], smooth(0, .5, plank) * (1 - smooth(.6, 1, plank)) + (noise(x / 260, y / 18) - .5) * .4);
-    if (plank < .03) c = [226, 201, 164];
+    // 넓은 상판 한 장처럼 보이도록 결은 길고 옅게, 이음매는 아주 희미하게만
+    const seam = ((y / 380) % 1 + 1) % 1, grain = noise(x / 420, y / 26) * .6 + noise(x / 900 + 7, y / 90) * .4;
+    let c = mix3([243, 226, 196], [249, 235, 210], grain);
+    c = mix3(c, [232, 212, 180], .3 * (1 - smooth(.004, .014, Math.min(seam, 1 - seam))));
     // 매트 둘레의 옅은 그림자
     return mat > -34 ? mix3(c, [176, 138, 98], .34 * (1 - smooth(-34, 2, -mat - 4)) + .2 * smooth(-34, 0, mat)) : c;
   }
@@ -185,11 +186,24 @@
     return canvas;
   }
 
+  /* ---------- 조리대 앞 모서리 ---------- */
+  const EDGE = 648, LIP = 62;          // 상판이 끝나는 높이, 상판 두께
+  function frontColor(x, y) {
+    const d = y - EDGE;
+    if (d < LIP) {
+      // 둥글린 모서리가 빛을 받고 아래로 갈수록 어두워진다
+      const c = mix3([255, 246, 226], [226, 200, 160], smooth(4, LIP, d) + (noise(x / 420, d / 14) - .5) * .12);
+      return mix3(c, [255, 253, 244], .8 * (1 - smooth(0, 14, d)));
+    }
+    return mix3([188, 160, 122], [238, 226, 202], .25 + .75 * smooth(0, 90, d - LIP));
+  }
+
   /** w×h 버퍼에 도넛 중심이 (cx, cy) 픽셀에 오도록 배경을 그린다 */
   function scene(w, h, cx, cy) {
     return pixels(w, h, (i, j) => {
       const x = (i + .5 - cx) * PX, y = (j + .5 - cy) * PX;
       if (y < WALL) return wallColor(x, y);
+      if (y > EDGE) return frontColor(x, y);
       const mat = Math.abs(x) < (MAT_X + 12) * (1 + y * PERSPECTIVE) && y > MAT_TOP * COS - 12 && y < MAT_BOTTOM * COS + 12;
       return light(mat ? soft(tableColor, x, y) : tableColor(x, y), x, y);
     });
